@@ -1628,7 +1628,7 @@ def _analise_response(row: dict[str, Any]) -> AnaliseColaborativaResponseSchema:
         indice_aleatorio=float(row["indice_aleatorio"]) if pareada else None,
         razao_consistencia=float(row["razao_consistencia"]) if pareada else None, consistente=bool(row["consistente"]),
         estatisticas_analise=row.get("estatisticas_analise") or {}, status=row["status"],
-        respostas_incluidas=int(row.get("respostas_incluidas") or 0), resposta_ids=analise_repo.list_resposta_ids(str(row["id"])),
+        respostas_incluidas=int(row.get("respostas_incluidas") or 0), resposta_ids=list(row["resposta_ids"]) if row.get("resposta_ids") is not None else analise_repo.list_resposta_ids(str(row["id"])),
         criadoEm=_iso(row.get("criado_em")) or "", atualizadoEm=_iso(row.get("atualizado_em")) or "",
         homologadoEm=_iso(row.get("homologado_em")),
         parcial=bool(row.get("parcial")), base_pesos=row.get("base_pesos"),

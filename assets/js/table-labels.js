@@ -133,15 +133,38 @@
     return label.closest("dialog, [role=dialog], section, article, .card, .ahp-subcard, details") || table.closest("main") || document.body;
   }
 
+  // Elementos irmãos com mesma tag, classe, estilo inline e fonte herdada compartilham o tamanho de fonte;
+  // medir um por assinatura evita centenas de milhares de leituras de estilo calculado em tabelas grandes.
   function maxFont(root, excludeLabels) {
-    return [root].concat(Array.prototype.slice.call(root.querySelectorAll("*"))).reduce(function (maximum, element) {
-      if (excludeLabels && element.matches(LABEL_SELECTOR)) return maximum;
-      return Math.max(maximum, parseFloat(getComputedStyle(element).fontSize) || 0);
-    }, 0);
+    var fonts = new Map(), seen = new Map(), maximum = 0;
+    [root].concat(Array.prototype.slice.call(root.querySelectorAll("*"))).forEach(function (element) {
+      if (excludeLabels && element.matches(LABEL_SELECTOR)) return;
+      var inherited = element === root ? "" : fonts.get(element.parentElement);
+      var key = element === root ? null : inherited + "|" + element.tagName + "|" + element.getAttribute("class") + "|" + element.getAttribute("style");
+      var size = key !== null && seen.has(key) ? seen.get(key) : parseFloat(getComputedStyle(element).fontSize) || 0;
+      if (key !== null) seen.set(key, size);
+      fonts.set(element, size);
+      if (size > maximum) maximum = size;
+    });
+    return maximum;
+  }
+
+  // Dentro de uma varredura/lote, a maior fonte de cada seção é medida uma só vez (a seção pode ter milhares de nós).
+  var sectionFontCache = null;
+  function withSectionFontCache(work) {
+    if (sectionFontCache) return work();
+    sectionFontCache = new Map();
+    try { return work(); } finally { sectionFontCache = null; }
+  }
+
+  function sectionFont(section) {
+    if (!sectionFontCache) return maxFont(section, true);
+    if (!sectionFontCache.has(section)) sectionFontCache.set(section, maxFont(section, true));
+    return sectionFontCache.get(section);
   }
 
   function fitFont(table, label) {
-    var section = containingSection(table, label), sectionMax = maxFont(section, true), tableMax = maxFont(table, false);
+    var section = containingSection(table, label), sectionMax = sectionFont(section), tableMax = maxFont(table, false);
     label.dataset.tableFontMax = String(tableMax);
     label.dataset.sectionFontMax = String(sectionMax);
     if (sectionMax >= tableMax) {
@@ -200,6 +223,10 @@
   }
 
   function scan(root) {
+    withSectionFontCache(function () { scanRoot(root); });
+  }
+
+  function scanRoot(root) {
     if (!root || root.nodeType !== 1 && root.nodeType !== 9) return;
     if (root.nodeType === 1 && root.matches("table")) labelTable(root);
     root.querySelectorAll("table").forEach(labelTable);
@@ -230,14 +257,16 @@
         }
         record.addedNodes.forEach(function (node) { if (node.nodeType === 1) roots.add(node); });
       });
-      roots.forEach(function (root) {
-        if (!root.isConnected) return;
-        var parent = root.parentElement;
-        while (parent) {
-          if (roots.has(parent)) return;
-          parent = parent.parentElement;
-        }
-        scan(root);
+      withSectionFontCache(function () {
+        roots.forEach(function (root) {
+          if (!root.isConnected) return;
+          var parent = root.parentElement;
+          while (parent) {
+            if (roots.has(parent)) return;
+            parent = parent.parentElement;
+          }
+          scan(root);
+        });
       });
     });
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });

@@ -88,7 +88,8 @@ def add_respostas(analise_id: str, respostas: list[dict[str, Any]]) -> None:
 def list_by_ambiente(ambiente_id: str) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            """SELECT a.*, count(ar.resposta_id) FILTER (WHERE ar.incluida) AS respostas_incluidas
+            """SELECT a.*, count(ar.resposta_id) FILTER (WHERE ar.incluida) AS respostas_incluidas,
+                      coalesce(array_agg(ar.resposta_id::text ORDER BY ar.resposta_id) FILTER (WHERE ar.incluida), '{}') AS resposta_ids
                  FROM ahp.comparacao_colaborativa_analise a
                  LEFT JOIN ahp.comparacao_colaborativa_analise_resposta ar ON ar.analise_id=a.id
                 WHERE a.ambiente_id=%s GROUP BY a.id ORDER BY a.criado_em DESC""", (ambiente_id,)

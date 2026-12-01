@@ -27,7 +27,7 @@
   var selectedId = null;
   var editingId = null;
   var environmentMode = "create";
-  var environmentId = null, environmentSaving = false, analysisSaving = false;
+  var environmentId = null, environmentSaving = false, analysisSaving = false, analysisLoading = false;
   var analysisResponseIds = new Set();
   var analysisWorkspace = null;
   var analysisSource = null, analysisScope = -1;
@@ -64,6 +64,107 @@
       }
       return body;
     });
+  }
+  // Processo com etapas nomeadas: erro antes da gravacao encerra em erro; depois dela, ou com ressalvas, em parcial.
+  async function processoEmEtapas(titulo, tarefas, corpo) {
+    const proc = ProcessFeedback.iniciarCadastro({title: titulo, tasks: tarefas});
+    const estado = {registrado: false, ressalvas: [], atual: null};
+    const etapa = {
+      iniciar(indice, descricao) { estado.atual = tarefas[indice]; proc.tarefaAtual(tarefas[indice], descricao); },
+      concluir(indice, mensagem) { proc.concluirTarefa(tarefas[indice], mensagem); },
+      registrado() { estado.registrado = true; },
+      ressalva(mensagem) { estado.ressalvas.push(mensagem); }
+    };
+    try {
+      const mensagem = await corpo(etapa);
+      if (estado.ressalvas.length) proc.sucesso({_status: "partial", title: titulo + " com ressalvas", message: estado.ressalvas.join(" ")});
+      else proc.sucesso({title: titulo, message: mensagem || "Operação concluída."});
+    } catch (error) {
+      if (estado.registrado) proc.sucesso({_status: "partial", title: "Operação registrada; etapa não concluída",
+        message: `O servidor confirmou a operação, mas a etapa “${estado.atual}” falhou: ${error.message}. Recarregue antes de tentar novamente.`});
+      else proc.erro({message: error.message, status: error.status, method: error.method, url: error.url, body: error.body});
+    }
+  }
+  async function obterRelatorioPesosGlobais(analiseId) {
+    const url = "/api/ahp/comparacao-colaborativa/analises/" + encodeURIComponent(analiseId) + "/relatorio.pdf";
+    let resposta;
+    try { resposta = await (window.SICARDBrowserLogs?.fetch || fetch)(url, {credentials: "same-origin"}); }
+    catch (causa) { const erro = window.SicardApiErro.deRede(causa, {method: "GET", url}); erro.method = "GET"; erro.url = url; throw erro; }
+    if (!resposta.ok) {
+      const erro = await window.SicardApiErro.deResposta(resposta, {method: "GET", url});
+      erro.method = "GET"; erro.url = url;
+      throw erro;
+    }
+    return {blob: await resposta.blob(), nome: SicardNomeArquivo.daResposta(resposta, SicardNomeArquivo.gerar(analysisSource?.ambiente?.nome, "relatorio pesos globais", "pdf"))};
+  }
+  function entregarArquivo(arquivo) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(arquivo.blob);
+    link.download = arquivo.nome;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+  }
+  var relatorioEmCurso = false;
+  function syncRelatorioButtons() {
+    document.querySelectorAll("[data-relatorio-pesos]").forEach(function (botao) { botao.disabled = relatorioEmCurso || analysisSaving; });
+  }
+  async function baixarRelatorioPesosGlobais(analiseId) {
+    if (relatorioEmCurso || analysisSaving) return;
+    relatorioEmCurso = true;
+    syncRelatorioButtons();
+    try {
+      await processoEmEtapas("Baixar relatório dos pesos globais", ["Gerar o relatório no servidor", "Baixar o arquivo"], async function (etapa) {
+        etapa.iniciar(0, "Aguardando o PDF do servidor");
+        const arquivo = await obterRelatorioPesosGlobais(analiseId);
+        etapa.concluir(0);
+        etapa.iniciar(1, arquivo.nome);
+        entregarArquivo(arquivo);
+        etapa.concluir(1);
+        return "Relatório entregue: " + arquivo.nome;
+      });
+    } finally { relatorioEmCurso = false; syncRelatorioButtons(); }
+  }
+  // Calculo dos pesos globais: validar -> calcular e gravar -> atualizar a tela (-> PDF, no calculo parcial).
+  async function calcularPesosGlobais(config) {
+    const url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(config.ambienteId);
+    const tarefas = ["Validar os dados informados", "Calcular e gravar os pesos globais", "Atualizar a tela"];
+    if (config.parcial) tarefas.push("Gerar o relatório no servidor", "Baixar o arquivo do relatório");
+    let salvo = null;
+    analysisSaving = true;
+    syncAnalysisMode();
+    try {
+      await processoEmEtapas(config.titulo, tarefas, async function (etapa) {
+        etapa.iniciar(0);
+        config.validar();
+        etapa.concluir(0);
+        etapa.iniciar(1, "Aguardando confirmação do servidor");
+        const item = await api(url + config.rota, {method: "POST", body: JSON.stringify(config.payload())});
+        salvo = item;
+        etapa.registrado();
+        etapa.concluir(1);
+        etapa.iniciar(2);
+        try {
+          renderAnalysisWorkspace(await api(url + "/espaco-analitico"), analysisScope);
+          $("ami-global-result-select").value = item.id;
+          $("ami-global-result-select").onchange();
+          etapa.concluir(2);
+        } catch (erro) { etapa.ressalva("Os pesos foram gravados, mas a tela não foi atualizada: " + erro.message + ". Recarregue a página."); }
+        if (config.parcial) {
+          try {
+            etapa.iniciar(3, "Aguardando o PDF do servidor");
+            const arquivo = await obterRelatorioPesosGlobais(item.id);
+            etapa.concluir(3);
+            etapa.iniciar(4, arquivo.nome);
+            entregarArquivo(arquivo);
+            etapa.concluir(4);
+          } catch (erro) { etapa.ressalva("Os pesos foram gravados, mas o relatório PDF não foi gerado: " + erro.message + ". Use “Baixar relatório (PDF)” nos pesos gravados."); }
+        }
+        return config.parcial ? "Pesos globais parciais gravados e relatório PDF entregue." : "Pesos globais calculados e gravados.";
+      });
+    } finally { analysisSaving = false; syncAnalysisMode(); }
+    return salvo;
   }
   async function executarOperacao(titulo, request, atualizar) {
     const tarefa = "Aguardando confirmação do servidor";
@@ -528,15 +629,25 @@
   }
   // O titulo do grafico e um rotulo igual ao da tabela ao lado, inclusive no
   // tamanho de fonte que table-labels.js ajusta depois de renderizar.
+  var observadoresRotulo = new WeakMap();
   function espelharRotuloDaTabela(tabelaRaiz, rotulo) {
     var host = tabelaRaiz && (tabelaRaiz.closest(".ami-report-table") || tabelaRaiz.parentElement);
     if (!host || !rotulo) return;
+    var agendado = 0;
     function aplicar() {
+      agendado = 0;
       var origem = host.querySelector(".sicard-table-label, .ami-table-label");
-      if (origem && origem !== rotulo) rotulo.style.fontSize = origem.style.fontSize || getComputedStyle(origem).fontSize;
+      if (origem && origem !== rotulo) {
+        var tamanho = origem.style.fontSize || getComputedStyle(origem).fontSize;
+        if (rotulo.style.fontSize !== tamanho) rotulo.style.fontSize = tamanho;
+      }
     }
-    aplicar();
-    new MutationObserver(aplicar).observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    agendado = requestAnimationFrame(aplicar);
+    // Coalescido por quadro: cada mutação do bloco disparava uma leitura de estilo calculado.
+    if (observadoresRotulo.has(tabelaRaiz)) observadoresRotulo.get(tabelaRaiz).disconnect();
+    var observadorRotulo = new MutationObserver(function () { if (!agendado) agendado = requestAnimationFrame(aplicar); });
+    observadoresRotulo.set(tabelaRaiz, observadorRotulo);
+    observadorRotulo.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
   }
   // O grafico e uma segunda leitura da tabela: mostra os pares da pagina
   // corrente, na mesma ordem, e o seu paginador e o da tabela movem a mesma
@@ -1074,6 +1185,7 @@
     $("ami-linked-analysis-fields").disabled = readonly || analysisSaving || !analysisSource?.participacao?.enviadas;
     var homologarPesos = $("ami-global-results").querySelector("[data-homologate-analysis]");
     if (homologarPesos) homologarPesos.disabled = readonly || analysisSaving;
+    syncRelatorioButtons();
     var tabelaPesos = $("ami-global-results").querySelector("table");
     if (tabelaPesos && tabelaPesos.analysisControls) tabelaPesos.analysisControls.draw();
     syncAnalysisCalculate();
@@ -1427,27 +1539,17 @@
         var parcial = $("ami-linked-parcial").checked;
         var selecionadas = respostasEnviadas(analysisSource).map(function (r) { return String(r.id); })
           .filter(function (id) { return analysisResponseIds.has(id); });
-        var feedback = $("ami-global-feedback");
-        feedback.textContent = "";
-        if (!selecionadas.length) { feedback.textContent = "Selecione ao menos um julgador para calcular os pesos globais."; return null; }
-        var url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(data.ambiente.id);
-        var nome = $("ami-linked-analysis-name").value.trim();
-        var salvo = null;
-        analysisSaving = true;
-        syncAnalysisMode();
-        try {
-          await executarOperacao(parcial ? "Calcular parcial dos pesos globais" : "Calcular pesos globais", function () {
-            return api(url + "/analises", {method: "POST", body: JSON.stringify({nome: nome, metodo_agregacao: selectedMeasure,
-              base_pesos: $("ami-linked-base").value, parcial: parcial, resposta_ids: selecionadas})});
-          }, async function (item) {
-            salvo = item;
-            renderAnalysisWorkspace(await api(url + "/espaco-analitico"), analysisScope);
-            $("ami-global-result-select").value = item.id;
-            $("ami-global-result-select").onchange();
-          });
-        } finally { analysisSaving = false; syncAnalysisMode(); }
-        if (parcial && salvo) await baixarRelatorioPesosGlobais(salvo.id);
-        return salvo;
+        return calcularPesosGlobais({
+          ambienteId: data.ambiente.id, parcial: parcial, rota: "/analises",
+          titulo: parcial ? "Calcular parcial dos pesos globais" : "Calcular pesos globais",
+          validar: function () {
+            if (!selecionadas.length) throw new Error("Selecione ao menos um julgador para calcular os pesos globais.");
+          },
+          payload: function () {
+            return {nome: $("ami-linked-analysis-name").value.trim(), metodo_agregacao: selectedMeasure,
+              base_pesos: $("ami-linked-base").value, parcial: parcial, resposta_ids: selecionadas};
+          }
+        });
       };
       $("ami-linked-analysis-form").onsubmit = function (event) { event.preventDefault(); salvarRanking(); };
       renderGlobalResults(data);
@@ -1459,7 +1561,6 @@
     var source = $("ami-global-source"), ahp = $("ami-global-ahp"), selectedAhp = same ? ahp.value : "";
     if (!same) {
       form.reset();
-      $("ami-global-feedback").textContent = "";
     }
     form.dataset.ambiente = data.ambiente.id;
     ahp.replaceChildren(new Option("Selecione um julgamento homologado", ""));
@@ -1512,57 +1613,26 @@
       var percentuais = Object.fromEntries(Array.from(fields.querySelectorAll("[data-global-percent]"),
         input => [input.dataset.globalPercent, input.valueAsNumber]));
       var manual = source.value === "manual";
-      if (manual && Math.abs(Object.values(percentuais).reduce((a, b) => a + b, 0) - 100) > 1e-8) {
-        $("ami-global-feedback").textContent = "A soma dos percentuais das dimensões deve ser 100%.";
-        return;
-      }
-      var payload = {
-        nome: $("ami-global-name").value.trim(),
-        base_pesos: $("ami-global-base").value,
-        parcial: $("ami-global-parcial").checked,
-        analises_locais: Object.fromEntries(Array.from(fields.querySelectorAll("[data-global-local]"),
-          select => [select.dataset.globalLocal, select.value])),
-        ...(manual ? {percentuais_dimensoes: percentuais} : {analise_dimensoes_id: ahp.value})
-      };
-      analysisSaving = true;
-      syncAnalysisMode();
-      $("ami-global-feedback").textContent = "";
-      var url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(data.ambiente.id);
-      try {
-        await executarOperacao("Salvar pesos globais", function () {
-          return api(url + "/pesos-globais", {method: "POST", body: JSON.stringify(payload)});
-        }, async function (item) {
-          var atualizado = await api(url + "/espaco-analitico");
-          renderAnalysisWorkspace(atualizado, analysisScope);
-          $("ami-global-result-select").value = item.id;
-          $("ami-global-result-select").onchange();
-          $("ami-global-feedback").textContent = "Pesos globais calculados e salvos.";
-        });
-      } finally { analysisSaving = false; syncAnalysisMode(); }
+      calcularPesosGlobais({
+        ambienteId: data.ambiente.id, parcial: false, rota: "/pesos-globais", titulo: "Salvar pesos globais",
+        validar: function () {
+          if (manual && Math.abs(Object.values(percentuais).reduce((a, b) => a + b, 0) - 100) > 1e-8) {
+            throw new Error("A soma dos percentuais das dimensões deve ser 100%.");
+          }
+        },
+        payload: function () {
+          return {
+            nome: $("ami-global-name").value.trim(),
+            base_pesos: $("ami-global-base").value,
+            parcial: $("ami-global-parcial").checked,
+            analises_locais: Object.fromEntries(Array.from(fields.querySelectorAll("[data-global-local]"),
+              select => [select.dataset.globalLocal, select.value])),
+            ...(manual ? {percentuais_dimensoes: percentuais} : {analise_dimensoes_id: ahp.value})
+          };
+        }
+      });
     };
     renderGlobalResults(data);
-  }
-  async function baixarRelatorioPesosGlobais(analiseId) {
-    var feedback = $("ami-global-feedback");
-    feedback.textContent = "Gerando o relatório PDF…";
-    try {
-      var resposta = await fetch("/api/ahp/comparacao-colaborativa/analises/" + encodeURIComponent(analiseId) + "/relatorio.pdf", {credentials: "same-origin"});
-      if (!resposta.ok) {
-        var corpo = await resposta.json().catch(function () { return null; });
-        throw new Error(typeof corpo?.detail === "string" ? corpo.detail : "Não foi possível gerar o relatório (HTTP " + resposta.status + ").");
-      }
-      var blob = await resposta.blob();
-      var link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = SicardNomeArquivo.daResposta(resposta, SicardNomeArquivo.gerar(analysisSource?.ambiente?.nome, "relatorio pesos globais", "pdf"));
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
-      feedback.textContent = "Relatório PDF gerado: " + link.download;
-    } catch (erro) {
-      feedback.textContent = "Não foi possível gerar o relatório PDF: " + erro.message;
-    }
   }
   // Resultado dos pesos globais no padrao oficial de tabelas, com a rosca ao lado (selecao cruzada por data-criterio).
   var ocultosPesosGlobais = {};
@@ -1678,7 +1748,7 @@
         (porMedida ? ' <button type="button" class="btn btn-secondary" data-relatorio-pesos="' + escapeHtml(item.id) + '"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Baixar relatório (PDF)</span></button>' : "");
       renderTabelaPesosGlobais(detalhe.querySelector(".ami-global-resultado"), item, dados, percentual);
       var relatorio = detalhe.querySelector("[data-relatorio-pesos]");
-      if (relatorio) relatorio.onclick = function () { baixarRelatorioPesosGlobais(item.id); };
+      if (relatorio) { relatorio.disabled = relatorioEmCurso || analysisSaving; relatorio.onclick = function () { baixarRelatorioPesosGlobais(item.id); }; }
       var button = detalhe.querySelector("[data-homologate-analysis]");
       if (button) {
         button.disabled = analysisSaving;
@@ -1731,10 +1801,15 @@
   }
   function openAnalysisWorkspace(ambienteId, mode) {
     ambienteId = typeof ambienteId === "string" ? ambienteId : selectedId;
-    if (!ambienteId || analysisSaving) return;
+    if (!ambienteId || analysisSaving || analysisLoading) return;
     var request = ++analysisRequest;
     $("ami-analysis-workspace").inert = true;
     $("ami-analysis-feedback").textContent = "Carregando análise…";
+    analysisLoading = true; syncViewButton();
+    // O aviso só aparece se a carga passar de 250 ms, para não piscar em respostas rápidas.
+    var aviso = null, temporizador = setTimeout(function () {
+      aviso = Notify.loading("Respostas dos especialistas aos julgamentos AHP", "Carregando o espaço analítico…");
+    }, 250);
     api("/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(ambienteId) + "/espaco-analitico").then(function (data) {
       if (request !== analysisRequest) return;
       analysisMode = mode === "edit" ? "edit" : "view";
@@ -1742,10 +1817,14 @@
       $("ami-analysis-feedback").textContent=""; renderAnalysisWorkspace(data);
     }).catch(function (e) {
       if (request === analysisRequest) {
-        $("ami-analysis-feedback").textContent=e.message;
-        Notify.error("Respostas dos especialistas aos julgamentos AHP", e.message);
+        $("ami-analysis-feedback").textContent="";
+        StatusFeedback.erro({title: "Não foi possível carregar o espaço analítico", message: e.message, status: e.status, method: e.method, url: e.url, body: e.body});
       }
-    }).finally(function(){if(request===analysisRequest)$("ami-analysis-workspace").inert=false;});
+    }).finally(function(){
+      clearTimeout(temporizador); if (aviso) aviso.remove();
+      analysisLoading = false; syncViewButton();
+      if(request===analysisRequest)$("ami-analysis-workspace").inert=false;
+    });
   }
   function setEnvironmentMode(mode) {
     environmentMode = mode;
@@ -2562,7 +2641,7 @@
     var enabled = modo === "espaco" && selectedIds.size === 1 && Boolean(selectedRecord()) && !editingId && !environmentSaving;
     button.disabled = !enabled; button.classList.toggle("is-disabled", !enabled);
   }
-  function syncViewButton() { var analysisEdit=$("ami-responses-edit-action"); if(analysisEdit){analysisEdit.disabled=!selectedId || analysisSaving;analysisEdit.classList.toggle("is-disabled",analysisEdit.disabled);} syncEnvironmentEditButton(); var button = $("ami-judgments-view-action"); if (!button) return; var enabled = ["espaco","julgamentos"].includes(modo) && Boolean(selectedId) && !editingId; button.disabled = !enabled; button.classList.toggle("is-disabled", !enabled); }
+  function syncViewButton() { var analysisEdit=$("ami-responses-edit-action"); if(analysisEdit){analysisEdit.disabled=!selectedId || analysisSaving || analysisLoading;analysisEdit.classList.toggle("is-disabled",analysisEdit.disabled);} syncEnvironmentEditButton(); var button = $("ami-judgments-view-action"); if (!button) return; var enabled = ["espaco","julgamentos"].includes(modo) && Boolean(selectedId) && !editingId && !analysisLoading; button.disabled = !enabled; button.classList.toggle("is-disabled", !enabled); }
   function createViewButton() {
     if (!["espaco","julgamentos"].includes(modo) || $("ami-judgments-view-action")) return;
     var toolbar = document.querySelector(".ami-table-actions"), edit = $("ami-judgments-edit-action"), button = document.createElement("button");
@@ -2719,20 +2798,33 @@
   }
 
   function maxComputedFont(root, excludeTableLabels) {
-    var elements = [root].concat(Array.prototype.slice.call(root.querySelectorAll("*")));
-    return elements.reduce(function (maximum, element) {
-      if (excludeTableLabels && element.classList.contains("ami-table-label")) return maximum;
-      return Math.max(maximum, parseFloat(getComputedStyle(element).fontSize) || 0);
-    }, 0);
+    // Irmãos com mesma tag, classe, estilo inline e fonte herdada compartilham o tamanho: mede-se um por assinatura.
+    var fonts = new Map(), seen = new Map(), maximum = 0;
+    [root].concat(Array.prototype.slice.call(root.querySelectorAll("*"))).forEach(function (element) {
+      if (excludeTableLabels && element.classList.contains("ami-table-label")) return;
+      var key = element === root ? null : fonts.get(element.parentElement) + "|" + element.tagName + "|" + element.getAttribute("class") + "|" + element.getAttribute("style");
+      var size = key !== null && seen.has(key) ? seen.get(key) : parseFloat(getComputedStyle(element).fontSize) || 0;
+      if (key !== null) seen.set(key, size);
+      fonts.set(element, size);
+      if (size > maximum) maximum = size;
+    });
+    return maximum;
   }
 
+  // Dentro de um lote, a maior fonte de cada seção é medida uma só vez.
+  var sectionFontCache = null;
   function fitTableLabelFont(label) {
     var container = label.nextElementSibling;
     var table = container && (container.matches("table") ? container : container.querySelector("table"));
     var section = label.closest('dialog, [role="dialog"], .ahp-subcard, .standard-table-section, .ahp-step-section');
     if (!table || !section) return;
 
-    var sectionMax = maxComputedFont(section, true);
+    var sectionMax;
+    if (sectionFontCache && sectionFontCache.has(section)) sectionMax = sectionFontCache.get(section);
+    else {
+      sectionMax = maxComputedFont(section, true);
+      if (sectionFontCache) sectionFontCache.set(section, sectionMax);
+    }
     var tableMax = maxComputedFont(table, false);
     if (sectionMax <= tableMax) {
       label.style.removeProperty("font-size");
@@ -2755,14 +2847,20 @@
 
   function observeTableLabelFonts() {
     var observer = new MutationObserver(function (records) {
+      var secoes = new Set(), adicionados = new Set();
       records.forEach(function (record) {
         var target = record.target;
         var section = target.nodeType === 1 && target.closest('dialog, [role="dialog"], .ahp-subcard, .standard-table-section, .ahp-step-section');
-        if (section) fitTableLabels(section);
+        if (section) secoes.add(section);
         record.addedNodes.forEach(function (node) {
-          if (node.nodeType === 1) fitTableLabels(node);
+          if (node.nodeType === 1) adicionados.add(node);
         });
       });
+      sectionFontCache = new Map();
+      try {
+        secoes.forEach(fitTableLabels);
+        adicionados.forEach(function (node) { if (node.isConnected) fitTableLabels(node); });
+      } finally { sectionFontCache = null; }
     });
     observer.observe(document.body, { childList: true, subtree: true });
     window.addEventListener("resize", function () { fitTableLabels(document); });
