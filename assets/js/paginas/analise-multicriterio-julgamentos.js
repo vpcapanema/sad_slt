@@ -34,8 +34,10 @@
   var analysisMode = "view";
   var analysisRequest = 0;
   var selectedJudgeId = null; // null = todos os julgadores juntos
-  var observadorAlturaPares;
-  var selectedMeasure = "geometrica"; // medida de tendencia central da agregacao
+  var observadoresAlturaPares = {};
+  var analysisDims = null; // dados das dimensoes (etapa 1 do modo duas_etapas), ou null
+  var mostrarPesoDimensao = true;
+  var selectedMeasure = "aritmetica"; // medida de tendencia central da agregacao
   var modo = document.querySelector(".ami-main").dataset.modo;
   var ambientesSourceUrl = "/api/ahp/comparacao-colaborativa/ambientes";
   var hierarquizacoesSourceUrl = "/api/ahp/hierarquizacoes/portfolio";
@@ -317,9 +319,9 @@
     return pairs.filter(function (pair) { return (pair.pontos || []).some(function (ponto) { return String(ponto.resposta_id) === String(julgadorId); }); });
   }
   // Titulo do grafico, fora do cartao, no mesmo padrao dos rotulos das tabelas.
-  function tituloGraficoPares(todosPares, destaque) {
+  function tituloGraficoPares(todosPares, destaque, ctx) {
     var escolhido = destaque ? judgeColors(todosPares).lista.filter(function (j) { return j.id === destaque; })[0] : null;
-    return "Gr\u00e1fico dos \u00edndices por par de crit\u00e9rios" + (escolhido ? " \u00b7 " + escolhido.nome : "");
+    return "Gr\u00e1fico dos \u00edndices por par de " + ctx.itens + (escolhido ? " \u00b7 " + escolhido.nome : "");
   }
   // `recorte` sao os pares da pagina corrente da tabela ao lado: o grafico
   // acompanha a paginacao, o filtro e a ordenacao da tabela.
@@ -334,7 +336,8 @@
     });
     return melhor;
   }
-  function analysisPairBars(todosPares, destaque, recorte) {
+  function analysisPairBars(todosPares, destaque, recorte, ctx) {
+    var S = ctx.sigla;
     var cores = judgeColors(todosPares), pairs = recorte || paresDoJulgador(todosPares, destaque);
     if (!paresDoJulgador(todosPares, destaque).length) return '<p class="ami-empty">Sem respostas enviadas para o gr\u00e1fico.</p>';
     if (!pairs.length) return '<p class="ami-empty">Nenhum par nesta p\u00e1gina da tabela.</p>';
@@ -349,21 +352,30 @@
         if (!ponto) return '';
         var valor = Number(ponto.valor) || 1, indice = indicePassoRegua(valor), rotulo = fmtNumber(valor), sentido = valor > 1.0005 ? "a" : valor < 0.9995 ? "b" : "";
         var codigoJulgador = codigos.get(String(julgador.id)) || "";
-        var descricao = (codigoJulgador ? codigoJulgador + " · " : "") + julgador.nome + ": " + rotulo + (sentido === "a" ? " (CT 1, " + pair.criterio_a + ", mais importante)" : sentido === "b" ? " (CT 2, " + pair.criterio_b + ", mais importante)" : " (igual import\u00e2ncia)");
+        var descricao = (codigoJulgador ? codigoJulgador + " · " : "") + julgador.nome + ": " + rotulo + (sentido === "a" ? " (" + S + " 1, " + pair.criterio_a + ", mais importante)" : sentido === "b" ? " (" + S + " 2, " + pair.criterio_b + ", mais importante)" : " (igual import\u00e2ncia)");
         // Mesma marcacao da regua do formulario publico (.saaty-scale), em miniatura.
         var graduacoes = PASSOS_REGUA_SAATY.map(function (passo, n) {
           return '<span class="saaty-tick' + (n === indice ? ' is-selected' : '') + '" style="left:' + (n / 8 * 100).toFixed(2) + '%"><span class="saaty-tick-mark"></span><span class="ami-pair-bars__tick-val">' + (n === indice ? rotulo : passoRotulo(passo)) + '</span></span>';
         }).join("");
         var regua = '<div class="saaty-scale ami-pair-bars__ruler" aria-valuemin="0" aria-valuemax="8" aria-valuenow="' + indice + '"><div class="saaty-arrow"></div><div class="saaty-rail">' + graduacoes + '<div class="saaty-handle" style="left:' + (indice / 8 * 100).toFixed(2) + '%"></div></div></div>';
-        return '<div class="ami-pair-bars__line" data-judge="' + escapeHtml(julgador.id) + '" title="' + escapeHtml(descricao) + '" aria-label="' + escapeHtml(descricao) + '"><strong class="ami-pair-bars__judge-code" aria-hidden="true">' + codigoJulgador + '</strong><span class="ami-pair-bars__end is-a" aria-hidden="true">CT 1</span>' + regua + '<span class="ami-pair-bars__end is-b" aria-hidden="true">CT 2</span></div>';
+        return '<div class="ami-pair-bars__line" data-judge="' + escapeHtml(julgador.id) + '" title="' + escapeHtml(descricao) + '" aria-label="' + escapeHtml(descricao) + '"><strong class="ami-pair-bars__judge-code" aria-hidden="true"' + (destaque ? '' : ' data-judge-open="' + escapeHtml(julgador.id) + '"') + '>' + codigoJulgador + '</strong><span class="ami-pair-bars__end is-a" aria-hidden="true">' + S + ' 1</span>' + regua + '<span class="ami-pair-bars__end is-b" aria-hidden="true">' + S + ' 2</span></div>';
       }).join("");
       var rotulo = pair.criterio_a + " \u00d7 " + pair.criterio_b, codigo = codigoPar(pair, todosPares);
       return '<div class="ami-pair-bars__row" data-pair="' + pair.i + '-' + pair.j + '" role="button" tabindex="0" aria-label="' + escapeHtml("Selecionar " + codigo + ": " + rotulo) + '"><div class="ami-pair-bars__head">' + escapeHtml(codigo + " · " + rotulo) + '</div><div class="ami-pair-bars__plot">' + trilhas + '</div></div>';
     }).join("");
-    var legenda = destaque ? '' : '<ul class="ami-pair-bars__legend">' + cores.lista.map(function (julgador) { return '<li data-judge-open="' + escapeHtml(julgador.id) + '" role="button" tabindex="0" title="Ver somente este julgador"><strong>' + (codigos.get(String(julgador.id)) || "") + '</strong><span class="ami-pair-bars__judge-name">' + escapeHtml(julgador.nome) + '</span></li>'; }).join("") + '</ul>';
-    var extremoDireito = passoRotulo(PASSOS_REGUA_SAATY.at(-1));
-    var escala = '<div class="ami-scale-key" aria-hidden="true"><span>9</span><span class="ami-scale"><i class="ami-scale__fill is-a" style="width:50%"></i><i class="ami-scale__fill is-b" style="width:50%"></i></span><span>' + extremoDireito + '</span></div>';
-    return '<figure class="ami-pair-bars" data-selecionavel><div class="ami-pair-bars__grid">' + linhas + '</div>' + '<figcaption>' + legenda + escala + '<p>Escala de Saaty, de 9 a ' + extremoDireito + ', centrada em 1 (igual import\u00e2ncia). Azul, \u00e0 esquerda: o CT 1 do par \u00e9 mais importante; vermelho, \u00e0 direita: o CT 2.</p></figcaption></figure>';
+    return '<figure class="ami-pair-bars" data-selecionavel><div class="ami-pair-bars__grid">' + linhas + '</div></figure>';
+  }
+  // Faixa fixa sob o canvas do grafico, no lugar da barra de botoes da tabela ao lado: a mesma
+  // regua das miniaturas (sem valor selecionado), nomeada como a escala.
+  function legendaEscalaSaaty(escalaId, S) {
+    var graduacoes = PASSOS_REGUA_SAATY.map(function (passo, n) {
+      var rotulo = passo >= 1 ? String(passo) : "1/" + Math.round(1 / passo);
+      return '<span class="saaty-tick" style="left:' + (n / 8 * 100).toFixed(2) + '%"><span class="saaty-tick-mark"></span><span class="ami-pair-bars__tick-val">' + rotulo + '</span></span>';
+    }).join("");
+    var regua = '<div class="saaty-scale ami-pair-bars__ruler" aria-hidden="true"><div class="saaty-arrow"></div><div class="saaty-rail">' + graduacoes + '</div></div>';
+    return '<div class="ami-chart-scale" id="' + escalaId + '" role="note" aria-label="Intensidade de import\u00e2ncia, escala de Saaty de 9 a ' + passoRotulo(PASSOS_REGUA_SAATY.at(-1)) + ', centrada em 1 (igual import\u00e2ncia). \u00c0 esquerda, o ' + S + ' 1 do par \u00e9 mais importante; \u00e0 direita, o ' + S + ' 2.">' +
+      '<div class="ami-chart-scale__title ami-pair-bars__line" aria-hidden="true"><span></span><span class="ami-pair-bars__end is-a">' + S + ' 1</span><strong class="ami-chart-scale__name">Intensidade de import\u00e2ncia</strong><span class="ami-pair-bars__end is-b">' + S + ' 2</span></div>' +
+      '<div class="ami-pair-bars__line ami-chart-scale__line"><span></span><span class="ami-pair-bars__end is-a" aria-hidden="true">' + S + ' 1</span>' + regua + '<span class="ami-pair-bars__end is-b" aria-hidden="true">' + S + ' 2</span></div></div>';
   }
   function analysisRangeBars(items) {
     if (!items.length) return '<p class="ami-empty">Sem respostas enviadas para o gr\u00e1fico.</p>';
@@ -376,13 +388,6 @@
   // Linhas sempre os mesmos pares; o que muda com a selecao sao as colunas:
   // todos os julgadores lado a lado, ou o valor de um deles. As descritivas
   // acompanham as duas leituras.
-  // Afastamento do indice em relacao a media geometrica do par, em escala log
-  // (a escala em que 3 e 1/3 distam o mesmo de 1), saturando em ln(3): uma casa
-  // inteira da escala de Saaty ja pinta a celula no tom mais forte.
-  function desvioIntensidade(valor, mediaGeometrica) {
-    var distancia = Math.abs(Math.log(Number(valor) || 1) - Math.log(Number(mediaGeometrica) || 1));
-    return Math.min(1, distancia / Math.log(3));
-  }
   function modaLabel(pair) { var modas = pair.modas || []; return modas.length ? modas.map(fmtNumber).join(", ") : "\u2014"; }
   // O codigo identifica o par na tabela e no grafico e nao muda com o filtro de
   // julgador: o mesmo par mantem o mesmo codigo em qualquer visao.
@@ -393,38 +398,87 @@
     return '<td class="ami-stats-table__name" title="' + escapeHtml(prefixo + nome) + '">' + escapeHtml(prefixo + nomeCurtoCriterio(nome)) + '</td>';
   }
   function celulaCodigo(codigo) { return '<td class="ami-stats-table__codigo"><strong>' + escapeHtml(codigo) + '</strong></td>'; }
-  function pairsTable(todosPares, destaque) {
+  function pairsTable(todosPares, destaque, ctx) {
     var cores = judgeColors(todosPares), pairs = paresDoJulgador(todosPares, destaque);
-    var descritivas = ["M\u00e9dia", "Mediana", "Moda", "Valor aplicado"];
+    var descritivas = ["M\u00e9dia aritm\u00e9tica", "M\u00e9dia geom\u00e9trica", "Mediana", "Moda", "Valor aplicado"];
     var cabecalho, corpo;
     if (destaque) {
       // Um unico valor por par: nao ha o que descrever, entao a tabela fica so
       // com o indice atribuido e o grafico vai para o lado.
-      cabecalho = ["Par de crit\u00e9rios", "\u00cdndice atribu\u00eddo", "Valor aplicado"];
+      cabecalho = ["Par de " + ctx.itens, "\u00cdndice atribu\u00eddo", "Valor aplicado"];
       corpo = pairs.map(function (pair) {
         var ponto = (pair.pontos || []).filter(function (item) { return item.resposta_id === destaque; })[0];
         return '<tr data-pair="' + pair.i + '-' + pair.j + '">' + celulaCodigo(codigoPar(pair, todosPares)) + celulaCriterio(pair.criterio_a, pair.escopo) + celulaCriterio(pair.criterio_b) + '<td><strong>' + fmtNumber(ponto?.valor) + '</strong></td><td data-ami-applied></td></tr>';
       });
     } else {
-      cabecalho = ["Par de crit\u00e9rios"].concat(cores.lista.map(function (julgador) {
+      cabecalho = ["Par de " + ctx.itens].concat(cores.lista.map(function (julgador) {
         return escapeHtml(julgador.nome);
       })).concat(descritivas);
       corpo = pairs.map(function (pair) {
         var celulas = cores.lista.map(function (julgador) {
           var ponto = (pair.pontos || []).filter(function (item) { return item.resposta_id === julgador.id; })[0];
-          if (!ponto) return '<td>\u2014</td>';
-          var intensidade = desvioIntensidade(ponto.valor, pair.media_geometrica);
+          if (!ponto) return '<td data-col-grupo="julgadores">\u2014</td>';
           var valor = fmtNumber(ponto.valor);
-          return '<td class="ami-stats-table__valor' + (intensidade > 0.55 ? " is-forte" : "") + '" style="--ami-deviation-color:rgba(17,101,147,' + (intensidade * 0.8).toFixed(3) + ')" title="' + escapeHtml(julgador.nome + ": " + valor + " \u00b7 m\u00e9dia geom\u00e9trica do par " + fmtNumber(pair.media_geometrica)) + '">' + valor + '</td>';
+          return '<td class="ami-stats-table__valor" data-col-grupo="julgadores" title="' + escapeHtml(julgador.nome + ": " + valor) + '">' + valor + '</td>';
         }).join("");
-        return '<tr data-pair="' + pair.i + '-' + pair.j + '">' + celulaCodigo(codigoPar(pair, todosPares)) + celulaCriterio(pair.criterio_a, pair.escopo) + celulaCriterio(pair.criterio_b) + celulas + '<td>' + fmtNumber(pair.media) + '</td><td>' + fmtNumber(pair.mediana) + '</td><td>' + modaLabel(pair) + '</td><td data-ami-applied></td></tr>';
+        return '<tr data-pair="' + pair.i + '-' + pair.j + '">' + celulaCodigo(codigoPar(pair, todosPares)) + celulaCriterio(pair.criterio_a, pair.escopo) + celulaCriterio(pair.criterio_b) + celulas + '<td data-col-grupo="medidas">' + fmtNumber(pair.media) + '</td><td data-col-grupo="medidas">' + fmtNumber(pair.media_geometrica) + '</td><td data-col-grupo="medidas">' + fmtNumber(pair.mediana) + '</td><td data-col-grupo="medidas">' + modaLabel(pair) + '</td><td data-col-grupo="medidas" data-ami-applied></td></tr>';
       });
     }
-    var rodape = destaque ? "" : '<p class="ami-table-note"><span class="ami-table-note__escala">Marca na base da c\u00e9lula: afastamento da m\u00e9dia geom\u00e9trica do par <i></i><i></i><i></i><i></i></span></p>';
-    return '<table class="admin-table ami-stats-table ami-table--indices" data-grouped-headers="true"><thead><tr><th rowspan="2" scope="col">C\u00f3digo</th><th colspan="2" scope="colgroup">Par de critérios</th>' + cabecalho.slice(1).map(function (titulo) { return '<th rowspan="2" scope="col">' + titulo + '</th>'; }).join("") + '</tr><tr class="ami-pair-leaf-headers"><th scope="col">Critério 1</th><th scope="col">Critério 2</th></tr></thead><tbody>' + (corpo.join("") || '<tr><td colspan="' + (cabecalho.length + 2) + '">Sem respostas enviadas.</td></tr>') + '</tbody></table>' + rodape;
+    var totalJulgadores = destaque ? 0 : cores.lista.length;
+    var titulos = cabecalho.slice(1).map(function (titulo, indice) {
+      var grupo = destaque ? "" : ' data-col-grupo="' + (indice < totalJulgadores ? "julgadores" : "medidas") + '"';
+      return '<th rowspan="2" scope="col"' + grupo + '>' + titulo + '</th>';
+    }).join("");
+    return '<table class="admin-table ami-stats-table ami-table--indices" data-grouped-headers="true"><thead><tr><th rowspan="2" scope="col">C\u00f3digo</th><th colspan="2" scope="colgroup">Par de ' + ctx.itens + '</th>' + titulos + '</tr><tr class="ami-pair-leaf-headers"><th scope="col">' + ctx.item + ' 1</th><th scope="col">' + ctx.item + ' 2</th></tr></thead><tbody>' + (corpo.join("") || '<tr><td colspan="' + (cabecalho.length + 2) + '">Sem respostas enviadas.</td></tr>') + '</tbody></table>';
   }
-  function renderAppliedPairValues(foco, focosPorRecorte) {
-    var tabela = $("ami-analysis-pairs").querySelector("table"), estado = tabela.analysisControls;
+  // Grupos de colunas da tabela de pares: botoes redondos (padrao dos botoes do filtro) que ocultam e
+  // mostram as colunas dos julgadores e as medidas de tendencia central, com a faixa de grupos no topo.
+  var GRUPOS_COLUNAS_PARES = [
+    { id: "julgadores", titulo: "Julgadores", simbolo: "J", cor: "#2e7d6b" },
+    { id: "medidas", titulo: "Medidas de tend\u00eancia central", simbolo: "x\u0304", cor: "#8a5a00" }
+  ];
+  function agruparColunasPares(tabela, ocultos, grupos) {
+    grupos = grupos || GRUPOS_COLUNAS_PARES;
+    var barra = tabela && tabela.closest(".ami-filtered-table") && tabela.closest(".ami-filtered-table").querySelector(".admin-filter-bar");
+    if (!barra || !tabela.querySelector("th[data-col-grupo]")) return;
+    var gruposOcultosPares = ocultos || {};
+    var caixa = document.createElement("div");
+    caixa.className = "cg-botoes";
+    caixa.setAttribute("role", "group");
+    caixa.setAttribute("aria-label", "Grupos de colunas");
+    function desenhar() {
+      grupos.forEach(function (grupo) { tabela.classList.toggle("ami-oculta-" + grupo.id, Boolean(gruposOcultosPares[grupo.id])); });
+      grupos.forEach(function (grupo) {
+        tabela.tHead.querySelectorAll('th[data-col-grupo="' + grupo.id + '"]').forEach(function (th) { th.style.setProperty("background", grupo.cor, "important"); th.style.setProperty("color", "#ffffff", "important"); });
+      });
+      Array.prototype.forEach.call(caixa.children, function (botao) {
+        var ativo = !gruposOcultosPares[botao.dataset.grupo];
+        botao.classList.toggle("is-ativo", ativo);
+        botao.setAttribute("aria-pressed", String(ativo));
+      });
+      if (window.SLTTableFit) window.SLTTableFit();
+    }
+    grupos.forEach(function (grupo) {
+      var botao = document.createElement("button");
+      botao.type = "button";
+      botao.className = "cg-botao";
+      botao.dataset.grupo = grupo.id;
+      botao.title = grupo.titulo;
+      botao.setAttribute("aria-label", grupo.titulo);
+      botao.textContent = grupo.simbolo;
+      botao.style.setProperty("--cg-cor", grupo.cor);
+      botao.addEventListener("click", function () { gruposOcultosPares[grupo.id] = !gruposOcultosPares[grupo.id]; desenhar(); });
+      caixa.appendChild(botao);
+    });
+    barra.appendChild(caixa);
+    desenhar();
+  }
+  var CTX_CRITERIOS = { id: "criterios", itens: "crit\u00e9rios", item: "Crit\u00e9rio", sigla: "CT", ocultos: {},
+    ids: { tabela: "ami-analysis-pairs", grafico: "ami-analysis-pairs-chart", plot: "ami-analysis-pairs-plot", escala: "ami-pairs-chart-scale", pag: "ami-pairs-chart-pagination", resumo: "ami-pairs-chart-summary", corpo: "ami-analysis-pairs-body" } };
+  var CTX_DIMENSOES = { id: "dimensoes", itens: "dimens\u00f5es", item: "Dimens\u00e3o", sigla: "DM", ocultos: {},
+    ids: { tabela: "ami-dim-pairs", grafico: "ami-dim-pairs-chart", plot: "ami-dim-pairs-plot", escala: "ami-dim-chart-scale", pag: "ami-dim-chart-pagination", resumo: "ami-dim-chart-summary", corpo: "ami-dim-pairs-body" } };
+  function renderAppliedPairValues(foco, focosPorRecorte, ctx) {
+    var tabela = $((ctx || CTX_CRITERIOS).ids.tabela).querySelector("table"), estado = tabela.analysisControls;
     estado.rows.forEach(function (linha) {
       var indices = linha.dataset.pair.split("-"), origem = indices[0].split(":");
       var resultado = origem.length === 1 ? foco : focosPorRecorte[Number(origem[0])];
@@ -453,16 +507,24 @@
     $("ami-pairs-judge-hint").textContent = (selectedJudgeId
       ? visiveis + (visiveis === 1 ? " par atribu\u00eddo a este julgador" : " pares atribu\u00eddos a este julgador") + " de " + pairs.length + " do julgamento"
       : julgadores.length + (julgadores.length === 1 ? " julgador com resposta enviada" : " julgadores com resposta enviada") + " \u00b7 " + pairs.length + (pairs.length === 1 ? " par de crit\u00e9rios" : " pares de crit\u00e9rios"));
-    $("ami-analysis-pairs").innerHTML = pairsTable(pairs, selectedJudgeId);
-    if (modo === "espaco") addTableLabel($("ami-analysis-pairs").querySelector("table"), "Tabela dos índices de importância de Saaty por par de critérios");
-    $("ami-analysis-pairs-chart").innerHTML = '<div class="ami-chart-stack"><p class="ami-table-label ami-chart-label">' + escapeHtml(tituloGraficoPares(pairs, selectedJudgeId)) + '</p>' +
-      '<div class="ami-chart-card" id="ami-analysis-pairs-plot" role="region" aria-label="Pares de critérios do gráfico" tabindex="0"></div>' +
-      '<div class="admin-table-footer ami-chart-footer"><nav id="ami-pairs-chart-pagination" class="admin-pagination" aria-label="Paginar pares do gr\u00e1fico"></nav><p id="ami-pairs-chart-summary" class="admin-table-summary" aria-live="polite"></p></div></div>';
-    SLTAnalysisTable($("ami-analysis-pairs").querySelector("table"), analysisWorkspace.ambiente);
-    ligarGraficoATabela(pairs, selectedJudgeId);
-    espelharRotuloDaTabela($("ami-analysis-pairs"), $("ami-analysis-pairs-chart").querySelector(".ami-chart-label"));
+    renderBlocoPares(CTX_CRITERIOS, pairs, analysisWorkspace.ambiente);
+    $("ami-dim-pairs-group").hidden = !analysisDims;
+    $("ami-criteria-pairs-title").hidden = !analysisDims;
+    if (analysisDims) renderBlocoPares(CTX_DIMENSOES, analysisDims.estatisticas.por_par, analysisDims.ambiente);
     renderFioDerivado(analysisWorkspace);
-    ligarRealcePares();
+  }
+  function renderBlocoPares(ctx, pairs, ambiente) {
+    var I = ctx.ids;
+    $(I.tabela).innerHTML = pairsTable(pairs, selectedJudgeId, ctx);
+    if (modo === "espaco") addTableLabel($(I.tabela).querySelector("table"), "Tabela dos índices de importância de Saaty por par de " + ctx.itens);
+    $(I.grafico).innerHTML = '<div class="ami-chart-stack"><p class="ami-table-label ami-chart-label">' + escapeHtml(tituloGraficoPares(pairs, selectedJudgeId, ctx)) + '</p>' +
+      '<div class="ami-chart-card" id="' + I.plot + '" role="region" aria-label="Pares de ' + ctx.itens + ' do gráfico" tabindex="0"></div>' + legendaEscalaSaaty(I.escala, ctx.sigla) +
+      '<div class="admin-table-footer ami-chart-footer"><nav id="' + I.pag + '" class="admin-pagination" aria-label="Paginar pares do gr\u00e1fico"></nav><p id="' + I.resumo + '" class="admin-table-summary" aria-live="polite"></p></div></div>';
+    SLTAnalysisTable($(I.tabela).querySelector("table"), ambiente);
+    agruparColunasPares($(I.tabela).querySelector("table"), ctx.ocultos);
+    ligarGraficoATabela(pairs, selectedJudgeId, ctx);
+    espelharRotuloDaTabela($(I.tabela), $(I.grafico).querySelector(".ami-chart-label"));
+    ligarRealcePares(ctx);
   }
   // O titulo do grafico e um rotulo igual ao da tabela ao lado, inclusive no
   // tamanho de fonte que table-labels.js ajusta depois de renderizar.
@@ -479,21 +541,44 @@
   // O grafico e uma segunda leitura da tabela: mostra os pares da pagina
   // corrente, na mesma ordem, e o seu paginador e o da tabela movem a mesma
   // pagina. O contador repete o da tabela.
-  function ligarGraficoATabela(pairs, destaque) {
-    var tabela = $("ami-analysis-pairs").querySelector("table"), estado = tabela && tabela.analysisControls;
+  function ligarGraficoATabela(pairs, destaque, ctx) {
+    var I = ctx.ids;
+    var tabela = $(I.tabela).querySelector("table"), estado = tabela && tabela.analysisControls;
     if (!estado) return;
-    var corpo = tabela.tBodies[0], plot = $("ami-analysis-pairs-plot");
-    observadorAlturaPares?.disconnect();
-    observadorAlturaPares = new ResizeObserver(function ([medida]) {
-      plot.style.height = medida.borderBoxSize[0].blockSize + "px";
+    var corpo = tabela.tBodies[0], plot = $(I.plot);
+    var conteiner = tabela.closest(".ami-filtered-table") || corpo;
+    var pilha = plot.closest(".ami-chart-stack"), faixa = $(I.escala);
+    if (observadoresAlturaPares[ctx.id]) observadoresAlturaPares[ctx.id].disconnect();
+    // O cartao ocupa a mesma faixa vertical do contêiner da tabela (filtro, cabeçalho e linhas) e a
+    // legenda da escala ocupa a da barra de botões, compensando as diferenças de espaçamento entre os lados.
+    function alinharCartao() {
+      var lado = pilha && getComputedStyle(pilha).position === "absolute";
+      var acoes = conteiner.closest(".ami-report-table")?.querySelector(".standard-table-actions");
+      plot.style.marginTop = "0px";
+      plot.style.height = conteiner.getBoundingClientRect().height + "px";
+      if (!lado) { if (faixa) { faixa.style.height = ""; faixa.style.marginTop = ""; } return; }
+      plot.style.marginTop = Math.round(conteiner.getBoundingClientRect().top - plot.getBoundingClientRect().top) + "px";
+      if (!faixa || !acoes) return;
+      // O titulo da faixa ocupa o intervalo entre a tabela e a barra de botoes; a regua alinha com a barra.
+      var baseConteiner = conteiner.getBoundingClientRect().bottom;
+      faixa.style.height = Math.round(acoes.getBoundingClientRect().bottom - baseConteiner) + "px";
+      faixa.style.marginTop = "0px";
+      faixa.style.marginTop = Math.round(baseConteiner - faixa.getBoundingClientRect().top) + "px";
+    }
+    var quadroAlinhamento = 0;
+    var observador = observadoresAlturaPares[ctx.id] = new ResizeObserver(function () {
+      // Adia ao proximo quadro: alterar a altura dentro do callback gera "ResizeObserver loop" no console.
+      cancelAnimationFrame(quadroAlinhamento);
+      quadroAlinhamento = requestAnimationFrame(alinharCartao);
     });
-    observadorAlturaPares.observe(corpo, { box: "border-box" });
+    observador.observe(conteiner, { box: "border-box" });
+    if (pilha) observador.observe(pilha, { box: "border-box" });
     function desenhar() {
       var chaves = Array.prototype.map.call(corpo.rows, function (linha) { return linha.dataset.pair; }).filter(Boolean);
       var recorte = chaves.map(function (chave) { return pairs.filter(function (pair) { return pair.i + "-" + pair.j === chave; })[0]; }).filter(Boolean);
-      var nav = $("ami-pairs-chart-pagination"), resumo = $("ami-pairs-chart-summary");
+      var nav = $(I.pag), resumo = $(I.resumo);
       if (!plot || !nav || !resumo) return;
-      plot.innerHTML = analysisPairBars(pairs, destaque, recorte);
+      plot.innerHTML = analysisPairBars(pairs, destaque, recorte, ctx);
       SLTTable.paginate(nav.id, estado.filtered || [], estado.page, function (pagina) { estado.page = pagina; estado.draw(); });
       var selecionados = estado.rows.filter(function (linha) { return linha.querySelector("td:first-child input[type=checkbox]:checked"); }).length;
       SLTTable.summary(resumo.id, selecionados, recorte.length, estado.rows.length);
@@ -510,43 +595,47 @@
   // desfaz. A delegacao fica na raiz da secao, que nao e recriada, e um
   // observador reaplica a selecao quando o conteudo e redesenhado (filtro,
   // paginacao ou troca de julgador).
-  var selecaoCruzada = { pair: null, criterio: null };
+  var selecaoCruzada = {};
   function marcarCruzado(raiz, atributo, chave, classe) {
     raiz.querySelectorAll("." + classe).forEach(function (el) { el.classList.remove(classe); });
-    if (chave != null) raiz.querySelectorAll('[data-' + atributo + '="' + chave + '"]').forEach(function (el) { el.classList.add(classe); });
+    if (chave != null) raiz.querySelectorAll('[data-' + atributo + '="' + chave + '"]').forEach(function (el) {
+      el.classList.add(classe);
+      // Nas tabelas com dois pesos, a celula do peso leva junto o codigo e o nome do criterio da mesma linha.
+      if (el.tagName === "TD" && el.parentElement) el.parentElement.querySelectorAll(".ami-stats-table__codigo, .ami-stats-table__name").forEach(function (irma) { irma.classList.add(classe); });
+    });
     if (classe === "is-sel") raiz.querySelectorAll("[data-selecionavel]").forEach(function (el) { el.classList.toggle("has-sel", chave != null); });
   }
   // Ao selecionar numa das visoes, a linha ou o cartao correspondente na outra
   // e rolado para a area visivel do canvas.
-  function levarContraparteAVista(alvo, atributo, chave) {
-    var tabela = $("ami-analysis-pairs"), grafico = $("ami-analysis-pairs-chart");
-    var destino = tabela && tabela.contains(alvo) ? grafico : tabela;
-    var contraparte = destino && destino.querySelector('[data-' + atributo + '="' + chave + '"]');
+  function levarContraparteAVista(raiz, alvo, atributo, chave) {
+    var lado = raiz.children[0] && raiz.children[0].contains(alvo) ? raiz.children[1] : raiz.children[0];
+    var contraparte = lado && lado.querySelector('[data-' + atributo + '="' + chave + '"]');
     if (contraparte) contraparte.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
   function ligarSelecaoCruzada(raiz, atributo) {
     if (!raiz || raiz.dataset.selecaoCruzada) return;
     raiz.dataset.selecaoCruzada = atributo;
+    var chaveEstado = (raiz.id || "") + atributo;
     function alvoDe(evento) { return evento.target.closest ? evento.target.closest('[data-' + atributo + ']') : null; }
     raiz.addEventListener("mouseover", function (evento) { var alvo = alvoDe(evento); marcarCruzado(raiz, atributo, alvo ? alvo.dataset[atributo] : null, "is-hl"); });
     raiz.addEventListener("mouseleave", function () { marcarCruzado(raiz, atributo, null, "is-hl"); });
     raiz.addEventListener("click", function (evento) {
       var alvo = alvoDe(evento);
-      if (!alvo || evento.target.closest("input, button, a, label, select")) return;
+      if (!alvo || evento.target.closest("input, button, a, label, select, [data-judge-open]")) return;
       var chave = alvo.dataset[atributo];
-      selecaoCruzada[atributo] = selecaoCruzada[atributo] === chave ? null : chave;
-      marcarCruzado(raiz, atributo, selecaoCruzada[atributo], "is-sel");
-      if (selecaoCruzada[atributo] != null) levarContraparteAVista(alvo, atributo, chave);
+      selecaoCruzada[chaveEstado] = selecaoCruzada[chaveEstado] === chave ? null : chave;
+      marcarCruzado(raiz, atributo, selecaoCruzada[chaveEstado], "is-sel");
+      if (selecaoCruzada[chaveEstado] != null) levarContraparteAVista(raiz, alvo, atributo, chave);
     });
     raiz.addEventListener("keydown", function (evento) {
       var alvo = alvoDe(evento);
       if (alvo && alvo.getAttribute("role") === "button" && (evento.key === "Enter" || evento.key === " ")) { evento.preventDefault(); alvo.click(); }
     });
-    new MutationObserver(function () { marcarCruzado(raiz, atributo, selecaoCruzada[atributo], "is-sel"); }).observe(raiz, { childList: true, subtree: true });
+    new MutationObserver(function () { marcarCruzado(raiz, atributo, selecaoCruzada[chaveEstado], "is-sel"); }).observe(raiz, { childList: true, subtree: true });
   }
-  function ligarRealcePares() {
-    ligarSelecaoCruzada($("ami-analysis-pairs-body"), "pair");
-    var grafico = $("ami-analysis-pairs-chart");
+  function ligarRealcePares(ctx) {
+    ligarSelecaoCruzada($(ctx.ids.corpo), "pair");
+    var grafico = $(ctx.ids.grafico);
     if (grafico.dataset.legendaLigada) return;
     grafico.dataset.legendaLigada = "1";
     grafico.addEventListener("click", function (evento) {
@@ -628,7 +717,7 @@
   // media aritmetica ou mediana, agregar as duas metades separadamente quebraria
   // a reciprocidade (a_ij x a_ji deixaria de ser 1).
   function matrizAgregada(enviadas, medida) {
-    var n = enviadas[0].matriz_comparacao.length, calcula = (MEDIDAS[medida] || MEDIDAS.geometrica).calcula;
+    var n = enviadas[0].matriz_comparacao.length, calcula = (MEDIDAS[medida] || MEDIDAS.aritmetica).calcula;
     var matriz = [];
     for (var i = 0; i < n; i++) { matriz.push([]); for (var j = 0; j < n; j++) matriz[i].push(1); }
     for (var a = 0; a < n; a++) {
@@ -677,7 +766,7 @@
   // fora disso a medida volta a ser uma das medidas de tendencia central.
   function normalizarMedida(data) {
     if (selectedMeasure === "registrada" && analysisMode !== "edit" && analiseRegistrada(data)) return;
-    if (!MEDIDAS[selectedMeasure]) selectedMeasure = "geometrica";
+    if (!MEDIDAS[selectedMeasure]) selectedMeasure = "aritmetica";
   }
   function analiseHomologada(data) {
     return (data.analises || []).filter(function (item) { return item.id === data.analise_homologada_id || item.status === "homologada"; })[0] || null;
@@ -721,8 +810,13 @@
     SLTAnalysisTable($("ami-analysis-judges").closest("table"), data.ambiente);
   }
   function renderResponsesForConsolidation(data) {
+    renderTabelaDeRespostas("ami-analysis-responses", data);
+    if ($("ami-global-responses")) renderTabelaDeRespostas("ami-global-responses", data);
+  }
+  // A selecao de julgadores e a mesma da subsecao 2.5 (analysisResponseIds): as duas tabelas a refletem.
+  function renderTabelaDeRespostas(corpoId, data) {
     var vazio = '<td class="ami-cell-vazio"></td>';
-    $("ami-analysis-responses").innerHTML = julgadoresDoJulgamento(data).map(function (julgador) {
+    $(corpoId).innerHTML = julgadoresDoJulgamento(data).map(function (julgador) {
       var r = julgador.resposta, enviada = r && r.status === "enviada";
       return '<tr' + (enviada ? '' : ' class="is-sem-resposta"') + '><td><input type="checkbox" ' + (enviada ? 'data-analysis-response="' + escapeHtml(r.id) + '" ' + (analysisResponseIds.has(String(r.id)) ? 'checked' : '') + (analysisMode !== 'edit' ? ' disabled' : '') : 'disabled title="Sem resposta enviada"') + '></td>' +
         '<td class="ami-stats-table__name">' + (julgador.indice >= 0 ? '<strong>J' + (julgador.indice + 1) + '</strong> ' : '') + escapeHtml(julgador.nome || "\u2014") + '</td>' +
@@ -733,15 +827,24 @@
         (r ? '<td>' + escapeHtml(deadlineLabel(r.iniciadoEm)) + '</td>' : vazio) +
         (enviada ? '<td>' + escapeHtml(deadlineLabel(r.enviadoEm)) + '</td>' : vazio) + '</tr>';
     }).join("") || '<tr><td colspan="8" class="ami-empty">Nenhum colaborador registrado.</td></tr>';
-    SLTAnalysisTable($("ami-analysis-responses").closest("table"), data.ambiente);
+    SLTAnalysisTable($(corpoId).closest("table"), data.ambiente);
   }
   function renderMeasureSelector(data) {
     // A medida fica sempre disponivel: com um julgador selecionado ela incide
     // so sobre a resposta dele, e o resultado e a matriz desse julgador.
     var seletor = $("ami-analysis-measure"), registrada = analysisMode === "edit" ? null : analiseRegistrada(data);
-    var medidas = '<option value="geometrica">M\u00e9dia geom\u00e9trica dos \u00edndices</option><option value="aritmetica">M\u00e9dia aritm\u00e9tica dos \u00edndices</option><option value="mediana">Mediana dos \u00edndices</option><option value="moda">Moda dos \u00edndices</option>';
+    var medidas = '<option value="aritmetica">M\u00e9dia aritm\u00e9tica</option><option value="geometrica">M\u00e9dia geom\u00e9trica</option><option value="mediana">Mediana</option><option value="moda">Moda</option>';
     seletor.innerHTML = (registrada ? '<option value="registrada">An\u00e1lise registrada \u2014 ' + escapeHtml(registrada.nome || registrada.codigo || "sem nome") + '</option>' : '') + medidas;
     seletor.value = selectedMeasure;
+    var seletorGlobal = $("ami-linked-measure");
+    if (seletorGlobal) {
+      seletorGlobal.innerHTML = medidas;
+      seletorGlobal.value = MEDIDAS[selectedMeasure] ? selectedMeasure : "aritmetica";
+      if (!seletorGlobal.dataset.bound) {
+        seletorGlobal.dataset.bound = "1";
+        seletorGlobal.addEventListener("change", function () { selectedMeasure = seletorGlobal.value; renderFioDerivado(analysisWorkspace); });
+      }
+    }
     $("ami-analysis-moda-hint").hidden = selectedMeasure !== "moda";
     $("ami-analysis-consolidation-measure").textContent = seletor.selectedOptions[0].textContent;
     if (!seletor.dataset.bound) {
@@ -749,7 +852,7 @@
       seletor.addEventListener("change", function () { selectedMeasure = seletor.value; renderFioDerivado(analysisWorkspace); });
     }
   }
-  function renderConsolidatedMatrix(data, foco, calculadas, host, hint) {
+  function renderConsolidatedMatrix(data, foco, calculadas, host, hint, tituloFixo) {
     var criterios = (foco ? foco.criterios : data.ambiente.criterios || []).map(criterionName);
     hint.innerHTML = !foco
       ? escapeHtml(motivoSemMatriz(data))
@@ -762,8 +865,8 @@
             : 'Agrega\u00e7\u00e3o dos julgamentos dos julgadores selecionados, par a par, pela <strong>' + escapeHtml(foco.rotulo) + '</strong> dos \u00edndices.' +
               ' Pr\u00e9via das respostas selecionadas na subse\u00e7\u00e3o 5. O resultado homologado est\u00e1 identificado na subse\u00e7\u00e3o 6.';
     if (!foco) { host.replaceChildren(); return; }
-    var titulo = data.dimensao ? "Matriz da dimensão " + data.dimensao : data.rotuloRecorte
-      ? "Matriz de comparação pareada · " + data.rotuloRecorte : "Matriz de comparação pareada do julgamento";
+    var titulo = tituloFixo || (data.dimensao ? "Matriz da dimensão " + data.dimensao : data.rotuloRecorte
+      ? "Matriz de comparação pareada · " + data.rotuloRecorte : "Matriz de comparação pareada do julgamento");
     host.innerHTML = consistencyMetricsHtml(data, foco, calculadas) + tableLabelHtml(titulo) + '<div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-matrix" data-table-sort="off"><thead><tr><th>Crit\u00e9rio</th>' +
       criterios.map(function (nome) { return '<th>' + escapeHtml(nome) + '</th>'; }).join("") + '</tr></thead><tbody>' +
       foco.matriz.map(function (linha, i) {
@@ -821,7 +924,9 @@
         '<i class="fa-solid ' + icones[carta.situacao] + '" aria-hidden="true"></i></div></div>';
     }).join("") + '</div>';
   }
-  function renderWeights(data, foco, calculadas, host, hint, prefixo) {
+  function renderWeights(data, foco, calculadas, host, hint, prefixo, opc) {
+    opc = opc || {};
+    var sigla = opc.sigla || "CT", item = opc.item || "crit\u00e9rio";
     var armazenados = foco?.registro?.pesos_consolidados;
     var pesos = armazenados?.length ? armazenados : calculadas?.pesos || [];
     var criterios = (foco ? foco.criterios : data.ambiente.criterios || []).map(criterionName);
@@ -832,38 +937,116 @@
         : analysisMode !== "edit"
           ? 'Pesos calculados a partir da matriz agregada de todas as respostas enviadas, pela <strong>' + escapeHtml(foco.rotulo) + '</strong> dos \u00edndices.'
           : 'Pesos consolidados a partir dos \u00edndices dos julgadores selecionados, agregados pela <strong>' + escapeHtml(foco.rotulo) + '</strong>.';
-    if (pesos.length) hint.innerHTML += ' Cada crit\u00e9rio tem um c\u00f3digo (CT1, CT2\u2026), usado tamb\u00e9m na rosca ao lado; clicar numa linha ou numa fatia seleciona o crit\u00e9rio nos dois lados.';
+    if (pesos.length) hint.innerHTML += ' Cada ' + item + ' tem um c\u00f3digo (' + sigla + '1, ' + sigla + '2\u2026), usado tamb\u00e9m na rosca ao lado; clicar numa linha ou numa fatia seleciona o ' + item + ' nos dois lados.';
+    if (opc.pesoDimensao != null && pesos.length) hint.innerHTML += ' <strong>Peso bruto:</strong> compara os crit\u00e9rios s\u00f3 dentro desta dimens\u00e3o (soma 1). <strong>Peso ponderado:</strong> peso bruto \u00d7 peso da dimens\u00e3o (' + fmtNumber(opc.pesoDimensao) + '), comparando este crit\u00e9rio com todos os crit\u00e9rios de todas as dimens\u00f5es (a soma desta dimens\u00e3o \u00e9 ' + fmtNumber(opc.pesoDimensao) + '; a da matriz inteira \u00e9 1).';
     var tabela = host.querySelector("table"), grafico = host.querySelector(".ami-analysis-chart");
     var recorte = data.dimensao ? " da dimensão " + data.dimensao : data.rotuloRecorte ? " · " + data.rotuloRecorte : "";
-    var tituloTabela = (data.dimensao ? "Tabela de pesos" : "Tabela dos pesos de cada critério") + recorte;
-    var tituloGrafico = (data.dimensao ? "Gráfico de pesos" : "Participação de cada critério nos pesos") + recorte;
+    var tituloTabela = opc.tituloTabela || ((data.dimensao ? "Tabela de pesos" : "Tabela dos pesos de cada critério") + recorte);
+    var tituloGrafico = opc.tituloGrafico || ((data.dimensao ? "Gráfico de pesos" : "Participação de cada critério nos pesos") + recorte);
+    var comPonderado = opc.pesoDimensao != null;
     tabela.dataset.tableTitle = tituloTabela;
     tabela.dataset.produtoExportacao = data.rotuloRecorte ? "Pesos dos critérios " + data.rotuloRecorte : "";
+    tabela.tHead.innerHTML = '<tr><th>C\u00f3digo</th><th>' + (opc.item ? "Dimens\u00e3o" : "Crit\u00e9rio") + '</th>' +
+      (opc.item ? '<th>Peso da dimens\u00e3o</th>' : comPonderado ? '<th title="Peso do crit\u00e9rio dentro da dimens\u00e3o (soma 1 na dimens\u00e3o)">Peso bruto</th><th data-col-grupo="ponderado" title="Peso bruto \u00d7 peso da dimens\u00e3o (soma 1 na matriz inteira)">Peso ponderado</th>' : '<th>Peso</th>') + '</tr>';
     tabela.tBodies[0].innerHTML = criterios.map(function (nome, indice) {
-      return '<tr data-criterio="' + (prefixo || "") + indice + '"><td class="ami-stats-table__codigo"><strong>CT' + (indice + 1) + '</strong></td><td class="ami-stats-table__name" title="' + escapeHtml(nome) + '">' + escapeHtml(nome) + '</td><td><strong>' + (pesos.length ? fmtNumber(pesos[indice]) : "\u2014") + '</strong></td></tr>';
-    }).join("") || '<tr><td colspan="3" class="ami-empty">Sem respostas enviadas.</td></tr>';
+      var peso = pesos.length ? Number(pesos[indice]) : null;
+      var chave = (prefixo || "") + indice;
+      var attrLinha = comPonderado ? "" : ' data-criterio="' + chave + '"', attrBruto = comPonderado ? ' data-criterio="' + chave + ':b"' : "";
+      return '<tr' + attrLinha + '><td class="ami-stats-table__codigo"' + attrBruto + '><strong>' + sigla + (indice + 1) + '</strong></td><td class="ami-stats-table__name"' + attrBruto + ' title="' + escapeHtml(nome) + '">' + escapeHtml(nome) + '</td><td' + attrBruto + '><strong>' + (peso != null ? fmtNumber(peso) : "\u2014") + '</strong></td>' +
+        (comPonderado ? '<td data-col-grupo="ponderado" data-criterio="' + chave + ':p"><strong>' + (peso != null ? fmtNumber(peso * opc.pesoDimensao) : "\u2014") + '</strong></td>' : '') + '</tr>';
+    }).join("") || '<tr><td colspan="' + (comPonderado ? 4 : 3) + '" class="ami-empty">Sem respostas enviadas.</td></tr>';
+    var corGrafico = !pesos.length ? '<p class="ami-empty">Sem respostas enviadas.</p>'
+      : opc.pesoDimensao != null ? roscaDupla(criterios, pesos, opc.pesoDimensao, prefixo || "", tituloGrafico)
+      : weightsDonut(criterios, pesos, prefixo || "", tituloGrafico, sigla);
     grafico.innerHTML = '<div class="ami-chart-stack"><p class="ami-table-label ami-chart-label">' + escapeHtml(tituloGrafico) + '</p>' +
-      '<div class="ami-chart-card">' + (pesos.length ? weightsDonut(criterios, pesos, prefixo || "", tituloGrafico) : '<p class="ami-empty">Sem respostas enviadas.</p>') + '</div></div>';
+      '<div class="ami-chart-card">' + corGrafico + '</div>' +
+      (opc.pesoDimensao != null && pesos.length ? '<p class="ami-subsection-hint ami-chart-nota"><strong>Outros:</strong> parcela da matriz que pertence aos crit\u00e9rios das demais dimens\u00f5es (' + fmtNumber(1 - opc.pesoDimensao) + '). No anel ponderado, o c\u00edrculo completo \u00e9 1 (100%) e os crit\u00e9rios desta dimens\u00e3o ocupam apenas o peso dela (' + fmtNumber(opc.pesoDimensao) + ').</p>' : '') + '</div>';
     addTableLabel(tabela, tituloTabela);
     SLTAnalysisTable(tabela, data.ambiente);
+    if (comPonderado) alternadorPesoDimensao(tabela, opc);
     espelharRotuloDaTabela(tabela.parentElement, grafico.querySelector(".ami-chart-label"));
     ligarSelecaoCruzada(host, "criterio");
+  }
+  // Seletor, na barra de filtros da tabela de cada dimensao, que mostra ou oculta a coluna dos pesos
+  // ponderados, isto e, o peso do criterio multiplicado pelo peso da dimensao.
+  var pesoDimensaoLigado = {};
+  function alternadorPesoDimensao(tabela, opc) {
+    var barra = tabela.closest(".ami-filtered-table")?.querySelector(".admin-filter-bar");
+    if (!barra) return;
+    var rotulo = document.createElement("label"), caixa = document.createElement("input");
+    rotulo.className = "ami-peso-dimensao";
+    caixa.type = "checkbox";
+    rotulo.title = "Mostra a coluna de pesos ponderados: peso do critério × peso da dimensão";
+    function aplicar() {
+      pesoDimensaoLigado[opc.chaveDimensao] = caixa.checked;
+      tabela.classList.toggle("ami-oculta-ponderado", !caixa.checked);
+      if (window.SLTTableFit) window.SLTTableFit();
+    }
+    caixa.checked = pesoDimensaoLigado[opc.chaveDimensao] !== false;
+    caixa.addEventListener("change", aplicar);
+    rotulo.append(caixa, document.createTextNode(" Peso da dimens\u00e3o: "));
+    var valor = document.createElement("strong");
+    valor.textContent = (opc.pesoDimensao * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%";
+    rotulo.append(valor);
+    barra.appendChild(rotulo);
+    aplicar();
+  }
+  // Rosca dupla: o anel interno traz o peso de cada dimensao e o externo, o peso global de cada critério
+  // (peso do critério × peso da dimensão), cada um com sua rampa de cores e a sua legenda.
+  function roscaDupla(criterios, pesos, pesoDimensao, prefixo, titulo) {
+    var total = pesos.reduce(function (soma, valor) { return soma + Number(valor); }, 0) || 1;
+    var n = criterios.length;
+    // Cada criterio tem um matiz proprio (mesmo nas duas roscas); o anel interno e um pouco mais escuro, para manter tons parecidos.
+    var matizes = [212, 28, 150, 340, 265, 48, 188, 10];
+    function rampa(anel, i) { return "hsl(" + matizes[i % matizes.length] + " " + (anel === "b" ? "55% 40%" : "58% 52%") + ")"; }
+    var internos = criterios.map(function (nome, i) {
+      return { chave: prefixo + i + ":b", codigo: "CT" + (i + 1), nome: nome, valor: Number(pesos[i]) / total, cor: rampa("b", i) };
+    });
+    var externos = criterios.map(function (nome, i) {
+      return { chave: prefixo + i + ":p", codigo: "CT" + (i + 1), nome: nome, valor: Number(pesos[i]) / total * pesoDimensao, cor: rampa("p", i) };
+    });
+    var totalExterno = 1;
+    // O anel ponderado usa a matriz inteira como 100%: so os criterios desta dimensao ficam coloridos e o restante fica cinza.
+    function anel(itens, raio, total, comResto) {
+      var inicio = 0;
+      var fatias = itens.map(function (item) {
+        var parte = item.valor / total * 100, rotulo = item.codigo + " \u00b7 " + item.nome + " \u2014 " + parte.toFixed(1) + "%";
+        var fatia = '<circle class="ami-donut-chart__slice" data-criterio="' + item.chave + '" cx="50" cy="50" r="' + raio + '" pathLength="100" style="stroke:' + item.cor + '" stroke-dasharray="' + parte.toFixed(3) + " " + (100 - parte).toFixed(3) + '" stroke-dashoffset="' + (-inicio).toFixed(3) + '" transform="rotate(-90 50 50)" role="button" tabindex="0" aria-label="' + escapeHtml(rotulo) + '"><title>' + escapeHtml(rotulo) + '</title></circle>';
+        inicio += parte; return fatia;
+      }).join("");
+      if (comResto && inicio < 99.999) {
+        var resto = 100 - inicio, rotuloResto = "Demais crit\u00e9rios da matriz \u2014 " + resto.toFixed(1) + "%";
+        fatias += '<circle class="ami-donut-chart__slice ami-donut-chart__slice--resto" cx="50" cy="50" r="' + raio + '" pathLength="100" style="stroke:#d3dbe2;pointer-events:none" stroke-dasharray="' + resto.toFixed(3) + " " + (100 - resto).toFixed(3) + '" stroke-dashoffset="' + (-inicio).toFixed(3) + '" transform="rotate(-90 50 50)"><title>' + rotuloResto + '</title></circle>';
+      }
+      return fatias;
+    }
+    function legenda(itens, total, cabecalho, resto) {
+      var linhas = itens.map(function (item) {
+        return '<li data-criterio="' + item.chave + '" role="button" tabindex="0" title="' + escapeHtml(item.codigo + " \u00b7 " + item.nome) + '"><span class="ami-donut-chart__swatch" style="background:' + item.cor + '"></span><span>' + item.codigo + '</span><strong>' + (item.valor / total * 100).toFixed(1) + '%</strong></li>';
+      }).join("");
+      if (resto) linhas += '<li title="Demais crit\u00e9rios da matriz"><span class="ami-donut-chart__swatch" style="background:#d3dbe2"></span><span>Outros</span><strong>' + (100 - itens.reduce(function (s, it) { return s + it.valor; }, 0) / total * 100).toFixed(1) + '%</strong></li>';
+      return '<div class="ami-donut-chart__coluna"><strong>' + cabecalho + '</strong><ul>' + linhas + '</ul></div>';
+    }
+    return '<figure class="ami-donut-chart ami-donut-chart--dupla" data-selecionavel aria-label="' + escapeHtml(titulo) + '"><div class="ami-donut-chart__plot"><svg viewBox="0 0 100 100" aria-hidden="false">' +
+      anel(externos, 43, totalExterno, true) + anel(internos, 27, 1) + '</svg><span><strong>' + n + '</strong>' + (n === 1 ? 'crit\u00e9rio' : 'crit\u00e9rios') + '</span></div>' +
+      '<figcaption>' + legenda(internos, 1, "Peso bruto") + legenda(externos, 1, "Peso ponderado", true) + '</figcaption></figure>';
   }
   // Os pesos somam 100%, entao cabem numa rosca: cada fatia e um criterio,
   // identificado pelo codigo CT da tabela ao lado. A rosca e um SVG para que cada
   // fatia possa ser realcada e clicada.
-  function weightsDonut(criterios, pesos, prefixo, titulo) {
+  function weightsDonut(criterios, pesos, prefixo, titulo, sigla) {
+    sigla = sigla || "CT";
     var total = pesos.reduce(function (soma, peso) { return soma + Number(peso); }, 0) || 1, inicio = 0;
     var cores = criterios.map(function (nome, indice) { return indice < 8 ? "var(--ami-chart-" + (indice + 1) + ")" : "hsl(" + ((indice * 47) % 360) + " 55% 45%)"; });
     var fatias = pesos.map(function (peso, indice) {
-      var parte = Number(peso) / total * 100, rotulo = "CT" + (indice + 1) + " \u00b7 " + criterios[indice] + " \u2014 " + parte.toFixed(1) + "%";
+      var parte = Number(peso) / total * 100, rotulo = sigla + (indice + 1) + " \u00b7 " + criterios[indice] + " \u2014 " + parte.toFixed(1) + "%";
       var fatia = '<circle class="ami-donut-chart__slice" data-criterio="' + prefixo + indice + '" cx="50" cy="50" r="36" pathLength="100" style="stroke:' + cores[indice] + '" stroke-dasharray="' + parte.toFixed(3) + " " + (100 - parte).toFixed(3) + '" stroke-dashoffset="' + (-inicio).toFixed(3) + '" transform="rotate(-90 50 50)" role="button" tabindex="0" aria-label="' + escapeHtml(rotulo) + '"><title>' + escapeHtml(rotulo) + '</title></circle>';
       inicio += parte; return fatia;
     }).join("");
     var legenda = criterios.map(function (nome, indice) {
-      return '<li data-criterio="' + prefixo + indice + '" role="button" tabindex="0" title="' + escapeHtml("CT" + (indice + 1) + " \u00b7 " + nome) + '"><span class="ami-donut-chart__swatch" style="background:' + cores[indice] + '"></span><span>CT' + (indice + 1) + '</span><strong>' + (Number(pesos[indice]) / total * 100).toFixed(1) + '%</strong></li>';
+      return '<li data-criterio="' + prefixo + indice + '" role="button" tabindex="0" title="' + escapeHtml(sigla + (indice + 1) + " \u00b7 " + nome) + '"><span class="ami-donut-chart__swatch" style="background:' + cores[indice] + '"></span><span>' + sigla + (indice + 1) + '</span><strong>' + (Number(pesos[indice]) / total * 100).toFixed(1) + '%</strong></li>';
     }).join("");
-    return '<figure class="ami-donut-chart" data-selecionavel aria-label="' + escapeHtml(titulo) + '"><div class="ami-donut-chart__plot"><svg viewBox="0 0 100 100" aria-hidden="false">' + fatias + '</svg><span><strong>100%</strong>' + criterios.length + (criterios.length === 1 ? ' critério' : ' critérios') + '</span></div><figcaption><ul>' + legenda + '</ul></figcaption></figure>';
+    return '<figure class="ami-donut-chart" data-selecionavel aria-label="' + escapeHtml(titulo) + '"><div class="ami-donut-chart__plot"><svg viewBox="0 0 100 100" aria-hidden="false">' + fatias + '</svg><span><strong>100%</strong>' + criterios.length + (sigla === "DM" ? (criterios.length === 1 ? ' dimensão' : ' dimensões') : criterios.length === 1 ? ' critério' : ' critérios') + '</span></div><figcaption><ul>' + legenda + '</ul></figcaption></figure>';
   }
   // Tudo que deriva da matriz acompanha a selecao do julgador e da medida.
   function syncAnalysisCalculate() {
@@ -891,7 +1074,44 @@
     $("ami-linked-analysis-fields").disabled = readonly || analysisSaving || !analysisSource?.participacao?.enviadas;
     var homologarPesos = $("ami-global-results").querySelector("[data-homologate-analysis]");
     if (homologarPesos) homologarPesos.disabled = readonly || analysisSaving;
+    var tabelaPesos = $("ami-global-results").querySelector("table");
+    if (tabelaPesos && tabelaPesos.analysisControls) tabelaPesos.analysisControls.draw();
     syncAnalysisCalculate();
+  }
+  function montarDadosDimensoes(data) {
+    var d = data.dimensoes;
+    if (!d || (d.dimensoes || []).length < 2 || !(d.respostas || []).length) return null;
+    var criterios = d.dimensoes.map(function (nome) { return { criterio: nome }; });
+    return {
+      dimensoes: d.dimensoes,
+      ambiente: Object.assign({}, data.ambiente, { criterios: criterios, n_criterios: criterios.length, superficie_id: null }),
+      respostas: d.respostas.map(function (r) { return Object.assign({}, r, { status: "enviada", consistente: true }); }),
+      estatisticas: d.estatisticas, analises: []
+    };
+  }
+  // Matriz das dimensoes em foco: segue o julgador, a selecao de respostas e a medida de tendencia central.
+  function focoDimensoes() {
+    if (!analysisDims) return null;
+    var ids = new Set(respostasDaAgregacao(analysisWorkspace).map(function (r) { return String(r.id); }));
+    if (selectedJudgeId) ids = new Set([selectedJudgeId]);
+    var respostas = analysisDims.respostas.filter(function (r) { return ids.has(String(r.id)); });
+    if (!respostas.length) return null;
+    var medida = MEDIDAS[selectedMeasure] ? selectedMeasure : "aritmetica";
+    return { matriz: matrizAgregada(respostas, medida), criterios: analysisDims.ambiente.criterios, origem: selectedJudgeId ? "julgador" : "todos",
+      rotulo: selectedJudgeId ? respostas[0].nome_completo : MEDIDAS[medida].rotulo, respostas: respostas.length };
+  }
+  function renderDimensoes() {
+    var temDim = Boolean(analysisDims);
+    ["ami-dim-matrix-title", "ami-dim-matrix-hint", "ami-dim-matrix", "ami-criteria-matrix-title", "ami-dim-weights-title", "ami-dim-weights-hint", "ami-dim-weights-body", "ami-criteria-weights-title"].forEach(function (id) { $(id).hidden = !temDim; });
+    if (!temDim) return null;
+    var foco = focoDimensoes(), calculo = foco && analisarMatriz(foco.matriz);
+    renderConsolidatedMatrix(analysisDims, foco, calculo, $("ami-dim-matrix"), $("ami-dim-matrix-hint"), "Matriz de comparação pareada das dimensões");
+    var pesos = calculo ? calculo.pesos : null;
+    renderWeights(analysisDims, foco, calculo, $("ami-dim-weights-main"), $("ami-dim-weights-hint"), "d:", {
+      sigla: "DM", item: "dimens\u00e3o", tituloTabela: "Tabela dos pesos das dimensões (peso da dimensão)",
+      tituloGrafico: "Participação de cada dimensão nos pesos"
+    });
+    return pesos;
   }
   function renderFioDerivado(data) {
     normalizarMedida(data);
@@ -906,16 +1126,21 @@
     pesos.classList.toggle("is-hidden", Boolean(recortes));
     gruposPesos.hidden = !recortes;
     gruposPesos.replaceChildren();
+    if (analysisDims) renderAppliedPairValues(focoDimensoes(), null, CTX_DIMENSOES);
     if (!recortes) {
       var foco = matrizEmFoco(data), calculadas = foco && analisarMatriz(foco.matriz);
       renderAppliedPairValues(foco);
       renderConsolidatedMatrix(data, foco, calculadas, matriz, dicaMatriz);
-      renderWeights(data, foco, calculadas, pesos, dicaPesos);
+      var pesosDimensoes = renderDimensoes();
+      var indiceDimensao = analysisDims && data.dimensao ? analysisDims.dimensoes.indexOf(data.dimensao) : -1;
+      var opcoes = pesosDimensoes && indiceDimensao >= 0 && calculadas ? { pesoDimensao: pesosDimensoes[indiceDimensao], chaveDimensao: data.dimensao } : undefined;
+      renderWeights(data, foco, calculadas, pesos, dicaPesos, undefined, opcoes);
       return;
     }
 
     [dicaMatriz, dicaPesos].forEach(function (dica) { dica.textContent = ""; });
     matriz.replaceChildren();
+    var pesosPorDimensao = analysisDims && focoDimensoes() ? analisarMatriz(focoDimensoes().matriz).pesos : null;
     var focos = recortes.map(function (recorte, indice) {
       var resultado = matrizEmFoco(recorte);
       var calculo = resultado && analisarMatriz(resultado.matriz);
@@ -924,11 +1149,14 @@
       var painelPesos = painelDoRecorte(gruposPesos, tituloRecorte);
       var gradePesos = $("ami-analysis-weights-template").content.firstElementChild.cloneNode(true);
       painelPesos.body.append(gradePesos);
+      var indiceDimensao = analysisDims && recorte.dimensao ? analysisDims.dimensoes.indexOf(recorte.dimensao) : -1;
+      var pesoDimensao = pesosPorDimensao && indiceDimensao >= 0 ? pesosPorDimensao[indiceDimensao] : null;
       renderConsolidatedMatrix(recorte, resultado, calculo, painelMatriz.body, painelMatriz.hint);
-      renderWeights(recorte, resultado, calculo, gradePesos, painelPesos.hint, indice + ":");
+      renderWeights(recorte, resultado, calculo, gradePesos, painelPesos.hint, indice + ":", { pesoDimensao: pesoDimensao, chaveDimensao: recorte.dimensao });
       return resultado;
     });
     renderAppliedPairValues(null, focos);
+    renderDimensoes();
   }
   function painelDoRecorte(host, rotulo) {
     var painel = document.createElement("div"), titulo = document.createElement("h4");
@@ -1063,7 +1291,7 @@
     return data?.ambiente.modo_comparacao === "por_grupo" && !data.dimensao;
   }
   function renderAnalysisWorkspace(data, scope) {
-    selecaoCruzada.pair = null; selecaoCruzada.criterio = null;
+    selecaoCruzada = {};
     analysisSource = data;
     if (scope == null) {
       analysisScope = -1;
@@ -1100,6 +1328,7 @@
       }) }
     });
     var same = analysisWorkspace && analysisWorkspace.ambiente.id === data.ambiente.id;
+    analysisDims = montarDadosDimensoes(analysisSource);
     var validResponses = respostasEnviadas(data).map(function (r) { return String(r.id); });
     analysisResponseIds = new Set(same ? validResponses.filter(function (id) { return analysisResponseIds.has(id); }) : validResponses);
     analysisWorkspace = data; selectedJudgeId = null; var a = data.ambiente;
@@ -1109,7 +1338,7 @@
       $("ami-analysis-name").value = saved ? saved.nome : (analysisMode === "edit" ? "Análise com as respostas selecionadas" : "");
       $("ami-analysis-rc").value = saved ? (saved.rc_maximo ?? 0.1) : (analysisMode === "edit" ? "0.10" : "");
       $("ami-analysis-exclude-inconsistent").checked = saved ? Boolean(saved.excluir_inconsistentes) : analysisMode === "edit";
-      selectedMeasure = saved ? ({aij_media_geometrica:"geometrica",aij_media_aritmetica:"aritmetica",aij_mediana:"mediana",aij_moda:"moda"}[saved.metodo_agregacao] || saved.metodo_agregacao || "geometrica") : "geometrica";
+      selectedMeasure = saved ? ({aij_media_aritmetica:"aritmetica",aij_media_geometrica:"geometrica",aij_mediana:"mediana",aij_moda:"moda"}[saved.metodo_agregacao] || "aritmetica") : "aritmetica";
       if (analysisMode !== "edit" && analiseRegistrada(data)) selectedMeasure = "registrada";
       if (medidaAtual) selectedMeasure = medidaAtual;
       if (analysisMode === "view") analysisResponseIds = new Set(saved ? (saved.resposta_ids || []).map(String) : []);
@@ -1126,6 +1355,7 @@
     $("ami-analysis-local-consolidation").classList.toggle("is-hidden", emDuasEtapas);
     $("ami-analysis-local-results").classList.toggle("is-hidden", emDuasEtapas);
     renderGlobalWeights(analysisSource);
+    renumerarSecoesAnaliticas();
     syncAnalysisMode();
     var workspace = $("ami-analysis-workspace"), summary = $("ami-analysis-summary");
     workspace.classList.remove("is-hidden");
@@ -1166,11 +1396,24 @@
         return '<li><a href="' + fase.href + '"><span class="ami-homologada__num">' + fase.numero + '</span><span><strong>' + fase.nome + '</strong><small>' + fase.resumo + '</small></span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a></li>';
       }).join("") + '</ol></div>';
   }
+  // A numeração acompanha apenas as seções visíveis, mantendo o prefixo "2." do template quando existir.
+  function renumerarSecoesAnaliticas() {
+    var secoes = Array.from($("ami-analysis-workspace").querySelectorAll(".ahp-section-body > .ahp-subcard"))
+      .filter(function (secao) { return !secao.hidden && !secao.classList.contains("is-hidden"); });
+    secoes.forEach(function (secao, indice) {
+      var numero = secao.querySelector(".ahp-subsection-title > .ahp-subsection-num");
+      if (!numero) return;
+      var prefixo = numero.textContent.indexOf(".") >= 0 ? numero.textContent.split(".")[0] + "." : "";
+      numero.textContent = prefixo + (indice + 1);
+    });
+  }
   function renderGlobalWeights(data) {
     var panel = $("ami-global-weights"), form = $("ami-global-form"), fields = $("ami-global-dimensions");
     var emDuasEtapas = data.ambiente.modo_comparacao === "duas_etapas";
     panel.hidden = !emDuasEtapas && data.ambiente.modo_comparacao !== "por_grupo";
+    $("ami-global-results-section").hidden = panel.hidden;
     if (panel.hidden) return;
+    $("ami-global-title").textContent = emDuasEtapas ? "Consolidação das respostas" : "Composição dos pesos globais";
     $("ami-global-group-intro").hidden = emDuasEtapas;
     $("ami-global-linked-intro").hidden = !emDuasEtapas;
     form.hidden = emDuasEtapas || analysisMode !== "edit";
@@ -1178,24 +1421,35 @@
     if (emDuasEtapas) {
       var participacao = data.participacao;
       $("ami-linked-analysis-summary").textContent = participacao.enviadas +
-        " respostas com as duas etapas validadas. Cada resposta tem a mesma participação na média do ranking.";
-      $("ami-linked-analysis-form").onsubmit = async function (event) {
-        event.preventDefault();
-        if (analysisSaving || analysisMode !== "edit" || !participacao.enviadas) return;
+        " respostas com as duas etapas validadas. Cada resposta incluída tem a mesma participação no cálculo.";
+      var salvarRanking = async function () {
+        if (analysisSaving || analysisMode !== "edit" || !participacao.enviadas) return null;
+        var parcial = $("ami-linked-parcial").checked;
+        var selecionadas = respostasEnviadas(analysisSource).map(function (r) { return String(r.id); })
+          .filter(function (id) { return analysisResponseIds.has(id); });
+        var feedback = $("ami-global-feedback");
+        feedback.textContent = "";
+        if (!selecionadas.length) { feedback.textContent = "Selecione ao menos um julgador para calcular os pesos globais."; return null; }
         var url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(data.ambiente.id);
         var nome = $("ami-linked-analysis-name").value.trim();
+        var salvo = null;
         analysisSaving = true;
         syncAnalysisMode();
         try {
-          await executarOperacao("Salvar ranking coletivo", function () {
-            return api(url + "/analises", {method: "POST", body: JSON.stringify({nome: nome})});
+          await executarOperacao(parcial ? "Calcular parcial dos pesos globais" : "Calcular pesos globais", function () {
+            return api(url + "/analises", {method: "POST", body: JSON.stringify({nome: nome, metodo_agregacao: selectedMeasure,
+              base_pesos: $("ami-linked-base").value, parcial: parcial, resposta_ids: selecionadas})});
           }, async function (item) {
+            salvo = item;
             renderAnalysisWorkspace(await api(url + "/espaco-analitico"), analysisScope);
             $("ami-global-result-select").value = item.id;
             $("ami-global-result-select").onchange();
           });
         } finally { analysisSaving = false; syncAnalysisMode(); }
+        if (parcial && salvo) await baixarRelatorioPesosGlobais(salvo.id);
+        return salvo;
       };
+      $("ami-linked-analysis-form").onsubmit = function (event) { event.preventDefault(); salvarRanking(); };
       renderGlobalResults(data);
       return;
     }
@@ -1264,6 +1518,8 @@
       }
       var payload = {
         nome: $("ami-global-name").value.trim(),
+        base_pesos: $("ami-global-base").value,
+        parcial: $("ami-global-parcial").checked,
         analises_locais: Object.fromEntries(Array.from(fields.querySelectorAll("[data-global-local]"),
           select => [select.dataset.globalLocal, select.value])),
         ...(manual ? {percentuais_dimensoes: percentuais} : {analise_dimensoes_id: ahp.value})
@@ -1286,6 +1542,109 @@
     };
     renderGlobalResults(data);
   }
+  async function baixarRelatorioPesosGlobais(analiseId) {
+    var feedback = $("ami-global-feedback");
+    feedback.textContent = "Gerando o relatório PDF…";
+    try {
+      var resposta = await fetch("/api/ahp/comparacao-colaborativa/analises/" + encodeURIComponent(analiseId) + "/relatorio.pdf", {credentials: "same-origin"});
+      if (!resposta.ok) {
+        var corpo = await resposta.json().catch(function () { return null; });
+        throw new Error(typeof corpo?.detail === "string" ? corpo.detail : "Não foi possível gerar o relatório (HTTP " + resposta.status + ").");
+      }
+      var blob = await resposta.blob();
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = SicardNomeArquivo.daResposta(resposta, SicardNomeArquivo.gerar(analysisSource?.ambiente?.nome, "relatorio pesos globais", "pdf"));
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+      feedback.textContent = "Relatório PDF gerado: " + link.download;
+    } catch (erro) {
+      feedback.textContent = "Não foi possível gerar o relatório PDF: " + erro.message;
+    }
+  }
+  // Resultado dos pesos globais no padrao oficial de tabelas, com a rosca ao lado (selecao cruzada por data-criterio).
+  var ocultosPesosGlobais = {};
+  function renderTabelaPesosGlobais(host, item, dados, percentual) {
+    var linhas = item.pesos_criterios || [], bruto = (item.base_pesos || dados.base_pesos) === "brutos";
+    var temLocais = linhas.some(function (linha) { return linha.peso_local !== null && linha.peso_local !== undefined; });
+    var porIndice = linhas.slice().sort(function (a, b) { return a.criterio_indice - b.criterio_indice; });
+    var nomes = porIndice.map(function (linha) { return linha.criterio; }), pesos = porIndice.map(function (linha) { return Number(linha.peso_global); });
+    var colunas = [["Ranking"], ["C\u00f3digo"], ["Crit\u00e9rio"], ["Dimens\u00e3o", "dimensao"]];
+    if (temLocais && !bruto) colunas.push(["Peso da dimens\u00e3o", "dimensao", "Peso da dimens\u00e3o usado na combina\u00e7\u00e3o (soma 1)"]);
+    if (temLocais) colunas.push([bruto ? "Peso do crit\u00e9rio (local, bruto)" : "Peso do crit\u00e9rio (local)", "local", "Peso do crit\u00e9rio dentro da pr\u00f3pria dimens\u00e3o (soma 1 na dimens\u00e3o)"]);
+    else colunas.push(["Menor peso global individual", "local"], ["Maior peso global individual", "local"]);
+    colunas.push([bruto ? "Peso global (bruto \u00f7 n\u00ba de dimens\u00f5es)" : temLocais ? "Peso global (ponderado)" : "Peso global", "", bruto ? "Peso do crit\u00e9rio dividido pelo n\u00famero de dimens\u00f5es (soma 1 na matriz inteira)" : "Peso da dimens\u00e3o \u00d7 peso do crit\u00e9rio (soma 1 na matriz inteira)"]);
+    var grupos = [{ id: "dimensao", titulo: "Dimens\u00e3o e peso da dimens\u00e3o", simbolo: "D", cor: "#2e7d6b" },
+      temLocais ? { id: "local", titulo: "Peso do crit\u00e9rio (local)", simbolo: "L", cor: "#8a5a00" }
+        : { id: "local", titulo: "Faixa dos pesos globais individuais", simbolo: "F", cor: "#8a5a00" }];
+    var tituloTabela = "Tabela dos pesos globais dos crit\u00e9rios", tituloGrafico = "Participa\u00e7\u00e3o de cada crit\u00e9rio nos pesos globais";
+    host.innerHTML = $("ami-analysis-weights-template").content.firstElementChild.outerHTML;
+    var grade = host.firstElementChild, tabela = grade.querySelector("table"), grafico = grade.querySelector(".ami-analysis-chart");
+    tabela.dataset.tableTitle = tituloTabela;
+    tabela.dataset.produtoExportacao = "pesos globais " + item.nome;
+    tabela.tHead.innerHTML = '<tr>' + colunas.map(function (coluna) {
+      return '<th' + (coluna[1] ? ' data-col-grupo="' + coluna[1] + '"' : '') + (coluna[2] ? ' title="' + escapeHtml(coluna[2]) + '"' : '') + '>' + coluna[0] + '</th>';
+    }).join("") + '</tr>';
+    tabela.tBodies[0].innerHTML = linhas.map(function (linha) {
+      var celula = function (valor, grupo) { return '<td' + (grupo ? ' data-col-grupo="' + grupo + '"' : '') + '>' + valor + '</td>'; };
+      return '<tr data-criterio="' + linha.criterio_indice + '"><td><strong>' + linha.ranking + '\u00ba</strong></td><td class="ami-stats-table__codigo"><strong>' + escapeHtml(linha.codigo) + '</strong></td>' +
+        '<td class="ami-stats-table__name" title="' + escapeHtml(linha.criterio) + '">' + escapeHtml(linha.criterio) + '</td>' +
+        '<td class="ami-stats-table__name" data-col-grupo="dimensao">' + escapeHtml(linha.dimensao || "\u2014") + '</td>' +
+        (temLocais && !bruto ? celula(percentual(linha.peso_dimensao), "dimensao") : "") +
+        (temLocais ? celula(percentual(linha.peso_local), "local") : celula(percentual(linha.peso_global_minimo), "local") + celula(percentual(linha.peso_global_maximo), "local")) +
+        '<td><strong>' + percentual(linha.peso_global) + '</strong></td></tr>';
+    }).join("");
+    grafico.innerHTML = '<div class="ami-chart-stack"><p class="ami-table-label ami-chart-label">' + escapeHtml(tituloGrafico) + '</p>' +
+      '<div class="ami-chart-card">' + weightsDonut(nomes, pesos, "", tituloGrafico, "CT") + '</div></div>';
+    addTableLabel(tabela, tituloTabela);
+    SLTAnalysisTable(tabela, analysisSource && analysisSource.ambiente);
+    adicionarControlesPesosGlobais(tabela, item);
+    agruparColunasPares(tabela, ocultosPesosGlobais, grupos);
+    espelharRotuloDaTabela(tabela.parentElement, grafico.querySelector(".ami-chart-label"));
+    ligarSelecaoCruzada(grade, "criterio");
+  }
+  // Vassoura no "Limpar seleção" e "Excluir selecionados" (exclui o cálculo exibido; respostas dos colaboradores são preservadas).
+  function adicionarControlesPesosGlobais(tabela, item) {
+    var estado = tabela.analysisControls, acoes = tabela.closest(".ami-report-table").querySelector(".admin-actions");
+    acoes.querySelector('[aria-label="Limpar seleção"] i').classList.replace("fa-xmark", "fa-broom");
+    var excluir = document.createElement("button");
+    excluir.type = "button";
+    excluir.className = "admin-icon-btn delete";
+    excluir.setAttribute("aria-label", "Excluir selecionados");
+    excluir.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+    acoes.append(excluir);
+    var desenhar = estado.draw;
+    estado.draw = function () {
+      desenhar();
+      var marcadas = estado.rows.some(function (linha) { return linha.querySelector("td:first-child input:checked"); });
+      var homologada = item.status === "homologada";
+      excluir.disabled = !marcadas || analysisMode !== "edit" || analysisSaving || homologada;
+      excluir.title = homologada ? "Uma an\u00e1lise homologada n\u00e3o pode ser exclu\u00edda. Homologue outra antes." : "Excluir selecionados";
+    };
+    excluir.onclick = function () { excluirAnalisePesosGlobais(item); };
+    estado.draw();
+  }
+  async function excluirAnalisePesosGlobais(item) {
+    var ambienteId = analysisWorkspace.ambiente.id;
+    if (analysisSaving || analysisMode !== "edit") return;
+    analysisSaving = true;
+    syncAnalysisMode();
+    try {
+      if (!(await ProcessFeedback.confirmar({title: "Excluir pesos globais",
+        message: "Deseja excluir definitivamente a an\u00e1lise de pesos globais \u201c" + item.nome + "\u201d (" + item.codigo + ") e seus par\u00e2metros de c\u00e1lculo?",
+        warning: "As respostas dos colaboradores s\u00e3o preservadas. Somente o c\u00e1lculo \u00e9 exclu\u00eddo, e esta a\u00e7\u00e3o n\u00e3o pode ser desfeita.",
+        danger: true, confirmLabel: "Excluir"}))) return;
+      var url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(ambienteId);
+      await executarOperacao("Excluir pesos globais", function () {
+        return api(url + "/analises", {method: "DELETE", body: JSON.stringify({ids: [item.id]})});
+      }, async function () {
+        var atualizado = await api(url + "/espaco-analitico");
+        if (analysisWorkspace.ambiente.id === ambienteId) renderAnalysisWorkspace(atualizado, analysisScope);
+      });
+    } finally { analysisSaving = false; syncAnalysisMode(); }
+  }
   function renderGlobalResults(data) {
     var host = $("ami-global-results");
     var itens = data.analises.filter(a => ["pesos_por_dimensao", "media_pesos_individuais"].includes(a.metodo_agregacao));
@@ -1295,27 +1654,31 @@
     var picker = $("ami-global-result-select"), detalhe = $("ami-global-result-detail");
     itens.forEach(a => picker.add(new Option(a.nome + " · " + a.codigo + (a.status === "homologada" ? " · Homologada" : ""), a.id)));
     picker.onchange = function () {
-      var item = itens.find(a => a.id === picker.value), dados = item.estatisticas_analise;
+      var item = itens.find(a => a.id === picker.value), dados = Object.assign({}, item.estatisticas_analise, {parcial: item.parcial, base_pesos: item.base_pesos || item.estatisticas_analise.base_pesos, medida_tendencia_central: item.medida_tendencia_central || item.estatisticas_analise.medida_tendencia_central, respostas_recebidas: item.respostas_recebidas ?? item.estatisticas_analise.respostas_recebidas, convidados: item.convidados ?? item.estatisticas_analise.convidados, calculado_em: item.calculado_em || item.estatisticas_analise.calculado_em});
       var percentual = valor => Number(valor).toLocaleString("pt-BR", {style: "percent", maximumFractionDigits: 4});
       var coletivo = item.metodo_agregacao === "media_pesos_individuais";
-      var fonte = coletivo ? "Média dos pesos globais de " + item.respostas_incluidas + " respostas completas e validadas."
+      var porMedida = Boolean(coletivo && dados.pesos_locais && dados.medida_tendencia_central);
+      var nomesMedida = {aritmetica: "média aritmética", geometrica: "média geométrica", mediana: "mediana", moda: "moda"};
+      var base = dados.base_pesos === "brutos" ? "Pesos globais calculados só com o peso do critério (bruto, sem o peso da dimensão)"
+        : "Pesos globais = peso da dimensão × peso do critério";
+      var fonte = porMedida ? "Calculado com " + item.respostas_incluidas + " respostas completas e validadas, pela " + (nomesMedida[dados.medida_tendencia_central] || dados.medida_tendencia_central) + " dos índices."
+        : coletivo ? "Média dos pesos globais de " + item.respostas_incluidas + " respostas completas e validadas."
         : dados.analise_dimensoes_id ? "Julgamento homologado das dimensões" : "Percentuais definidos pelo gestor";
-      detalhe.innerHTML = '<p class="form-help">' + fonte + '</p>' +
-        '<ol>' + (dados.ordem_ranking || dados.criterios_atribuidos.map((_, i) => i).sort((a, b) => item.pesos_consolidados[b] - item.pesos_consolidados[a])).map(function (i) {
-          var criterio = dados.criterios_atribuidos[i];
-          var dimensao = criterionDimension(criterio);
-          var rotulo = '<li><strong>' + escapeHtml(criterionName(criterio, i)) + '</strong> · ' + escapeHtml(dimensao);
-          if (coletivo) {
-            var faixa = dados.faixas_pesos_individuais[i];
-            return rotulo + ' · <strong>' + percentual(item.pesos_consolidados[i]) + ' global</strong>' +
-              ' · respostas de ' + percentual(faixa.minimo) + ' a ' + percentual(faixa.maximo) + '</li>';
-          }
-          return rotulo +
-            ' · ' + percentual(dados.pesos_dimensoes[dimensao]) + ' da dimensão × ' + percentual(dados.pesos_locais[i]) +
-            ' local = <strong>' + percentual(item.pesos_consolidados[i]) + ' global</strong></li>';
-        }).join("") + '</ol>' + (item.status === "homologada" ? analiseHomologadaAviso() :
-          item.status === "calculada" && analysisMode === "edit"
-            ? '<button type="button" class="btn btn-success" data-homologate-analysis="' + escapeHtml(item.id) + '">Homologar pesos globais</button>' : "");
+      var selo = "";
+      if (dados.parcial) {
+        selo = '<p class="form-help"><strong>Cálculo parcial:</strong> ' + dados.respostas_recebidas + " de " + dados.convidados +
+          " convidados responderam até " + (dados.calculado_em ? new Date(dados.calculado_em).toLocaleString("pt-BR") : "o momento do cálculo") +
+          ". Não pode ser homologado.</p>";
+      }
+      detalhe.innerHTML = '<p class="form-help">' + fonte + '</p><p class="form-help">' + base +
+        (porMedida && dados.medida_tendencia_central ? " · medida: " + (nomesMedida[dados.medida_tendencia_central] || dados.medida_tendencia_central) : "") + '.</p>' + selo +
+        '<div class="ami-global-resultado"></div>' + (item.status === "homologada" ? analiseHomologadaAviso() :
+          item.status === "calculada" && analysisMode === "edit" && !dados.parcial
+            ? '<button type="button" class="btn btn-success" data-homologate-analysis="' + escapeHtml(item.id) + '">Homologar pesos globais</button>' : "") +
+        (porMedida ? ' <button type="button" class="btn btn-secondary" data-relatorio-pesos="' + escapeHtml(item.id) + '"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Baixar relatório (PDF)</span></button>' : "");
+      renderTabelaPesosGlobais(detalhe.querySelector(".ami-global-resultado"), item, dados, percentual);
+      var relatorio = detalhe.querySelector("[data-relatorio-pesos]");
+      if (relatorio) relatorio.onclick = function () { baixarRelatorioPesosGlobais(item.id); };
       var button = detalhe.querySelector("[data-homologate-analysis]");
       if (button) {
         button.disabled = analysisSaving;
@@ -2650,15 +3013,22 @@
         Notify.warning("Link público de colaboração", "Selecione e copie o link no campo.");
       }
     });
-    $("ami-analysis-responses").addEventListener("change", function (event) {
-      var id = event.target.dataset.analysisResponse; if (!id || analysisMode !== "edit") return;
-      if (event.target.checked) analysisResponseIds.add(id); else analysisResponseIds.delete(id);
-      selectedJudgeId = null; renderPairsSection();
-    });
-    $("ami-analysis-responses").addEventListener("analysis-selection", function (event) {
-      if (analysisMode !== "edit") return;
-      if (event.detail.checked) analysisResponseIds.add(event.detail.id); else analysisResponseIds.delete(event.detail.id);
-      selectedJudgeId = null; renderPairsSection();
+    ["ami-analysis-responses", "ami-global-responses"].forEach(function (corpoId) {
+      var corpo = $(corpoId), outro = corpoId === "ami-analysis-responses" ? "ami-global-responses" : "ami-analysis-responses";
+      if (!corpo) return;
+      function selecionar(id, marcado) {
+        if (marcado) analysisResponseIds.add(id); else analysisResponseIds.delete(id);
+        selectedJudgeId = null; renderPairsSection();
+        if ($(outro)) renderTabelaDeRespostas(outro, analysisWorkspace);
+      }
+      corpo.addEventListener("change", function (event) {
+        var id = event.target.dataset.analysisResponse; if (!id || analysisMode !== "edit") return;
+        selecionar(id, event.target.checked);
+      });
+      corpo.addEventListener("analysis-selection", function (event) {
+        if (analysisMode !== "edit") return;
+        selecionar(event.detail.id, event.detail.checked);
+      });
     });
     ["ami-analysis-rc", "ami-analysis-exclude-inconsistent"].forEach(function (id) { $(id).addEventListener("change", function () { if (analysisWorkspace) renderFioDerivado(analysisWorkspace); }); });
     $("ami-analysis-calculate").addEventListener("click", consolidarRespostas);

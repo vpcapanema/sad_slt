@@ -334,7 +334,8 @@ $migrations = @(
     "189_listas_reutilizaveis_divulgacao_ahp.sql",
     "190_notificacoes_lembretes_ahp.sql",
     "191_instituicao_destinatarios_ahp.sql",
-    "192_rascunhos_email_ahp.sql"
+    "192_rascunhos_email_ahp.sql",
+    "193_pesos_globais_analise_tabela.sql"
 )
 
 if ($OnlyMigration) {

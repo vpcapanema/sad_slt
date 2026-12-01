@@ -18,8 +18,8 @@
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Título**                 | Metodologia do Sistema de Hierarquização de Demandas — SICARD                                                                                                         |
 | **Número**                 | NT-SICARD-001/2026                                                                                                                                                       |
-| **Versão**                 | 1.79                                                                                                                                                                      |
-| **Data de emissão**        | 03/11/2026                                                                                                                                                               |
+| **Versão**                 | 1.82                                                                                                                                                                      |
+| **Data de emissão**        | 02/12/2026                                                                                                                                                               |
 | **Classificação**         | Documento técnico-metodológico de entrega ao cliente                                                                                                                   |
 | **Sistema**                 | SICARD — Sistema Inteligente de Cadastro e Ranking de Demandas                                                                                                        |
 | **Domínio de aplicação** | Logística e transportes. Concebido no âmbito do Plano de Logística Integrada do Estado de São Paulo (PLI-SP), aplica-se a qualquer objeto de demanda desse domínio. |
@@ -113,6 +113,9 @@
 | 1.77    | 02/11/2026 | `[preencher]` | Preservação das superfícies autônomas, camadas, cálculos e metadados históricos na exclusão da hierarquização de origem, com remoção apenas do vínculo relacional na mesma transação. |
 | 1.78    | 03/11/2026 | `[preencher]` | Nomes legíveis nos produtos permanentes do Storage, distinção de elementos homônimos por identidade e consolidação explícita das versões do mesmo elemento, com atualização das referências operacionais e preservação dos registros imutáveis de auditoria, sem alteração dos métodos de cálculo ou da homologação. |
 | 1.79    | 03/11/2026 | `[preencher]` | Inversão da correspondência entre posição da régua e razão de importância nos formulários de comparação pareada, com preservação da reciprocidade e das matrizes anteriormente registradas. |
+| 1.80    | 01/12/2026 | `[preencher]` | Adoção da média aritmética como medida padrão de agregação dos julgamentos individuais (AIJ) na consolidação, em substituição à média geométrica, com agregação do triângulo superior da matriz e recíproco no triângulo inferior; análises já registradas preservam o método com que foram gravadas. |
+| 1.81    | 01/12/2026 | `[preencher]` | A medida de tendência central da consolidação AIJ (média aritmética, média geométrica, mediana ou moda) passa a ser escolhida pelo analista e aplicada ao cálculo dos pesos finais; a média aritmética permanece como padrão. |
+| 1.82    | 02/12/2026 | `[preencher]` | Inclusão dos índices de intensidade de importância e dos pesos das dimensões no espaço analítico dos julgamentos em duas etapas; distinção entre peso da dimensão, peso do critério (bruto) e peso global (ponderado); escolha da base de pesos na composição dos pesos globais, com registro; e cálculo parcial de pesos globais, sem homologação. |
 
 ---
 
@@ -1363,13 +1366,30 @@ não transforma retroativamente as matrizes já registradas nem modifica o cálc
 dos pesos ou da razão de consistência.
 
 Os julgamentos individuais são consolidados pelo método de **agregação de julgamentos
-individuais (AIJ)**: cada elemento da matriz consolidada é a **média geométrica** dos
-elementos correspondentes das matrizes individuais aceitas. A média geométrica é o
-único operador de agregação que preserva a propriedade recíproca da matriz pareada
-(Aczél; Saaty, 1983), assegurando que a matriz do grupo permaneça uma matriz AHP
-válida. Sobre a matriz consolidada calculam-se os pesos e os indicadores de
+individuais (AIJ)**: cada elemento do triângulo superior da matriz consolidada é a **medida de tendência
+central dos índices** escolhida pelo analista (média aritmética, média geométrica,
+mediana ou moda) aplicada aos elementos correspondentes das matrizes individuais
+aceitas, e cada elemento do triângulo inferior recebe o recíproco do correspondente,
+de modo que a matriz do grupo permaneça recíproca e, portanto, uma matriz AHP válida.
+A diagonal é igual a 1. A média aritmética é a medida padrão; a medida selecionada
+é a que alimenta o cálculo dos pesos finais e fica registrada com a análise.
+As análises registradas anteriormente conservam o método com que foram gravadas. Sobre a
+matriz consolidada calculam-se os pesos e os indicadores de
 consistência (λ_max, IC, IA e RC), registrados com a matriz, o número de respostas
 agregadas e a data da consolidação, para fins de auditoria e rastreabilidade.
+
+Nos julgamentos em duas etapas, os índices de intensidade de importância de Saaty são
+coletados também por par de **dimensões**. A matriz consolidada das dimensões é obtida
+pela mesma medida de tendência central e gera o **peso da dimensão**; cada matriz de
+critérios gera o **peso do critério** (peso local ou bruto), cuja soma é igual a 1 dentro
+de cada dimensão. O **peso global** do critério, também denominado peso ponderado, é o
+produto do peso da dimensão pelo peso do critério. Na composição dos pesos globais, o
+analista escolhe a base: ponderados (padrão), em que se grava o peso global; ou brutos,
+em que se grava o peso do critério dividido pelo número de dimensões, para que o conjunto
+continue somando 1. A base escolhida e a medida de tendência central ficam registradas
+com a análise. O analista pode ainda calcular pesos globais **parciais**, com as respostas
+recebidas até o momento; o registro informa o número de respostas recebidas, o número de
+convidados e o instante do cálculo, e a análise parcial não pode ser homologada.
 
 ---
 

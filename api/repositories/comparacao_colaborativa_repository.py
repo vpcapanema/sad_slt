@@ -578,6 +578,8 @@ def atualizar_consolidacao(
             approved = conn.execute("UPDATE ahp.comparacao_colaborativa_analise SET status='homologada', homologado_por=%s, homologado_em=now(), atualizado_em=now() WHERE id=%s AND ambiente_id=%s AND consistente RETURNING id", (usuario_id, analise_id, ambiente_id)).fetchone()
             if not approved:
                 raise ValueError("Análise consistente não encontrada neste julgamento.")
+            if not conn.execute("SELECT 1 FROM ahp.comparacao_colaborativa_analise_peso WHERE analise_id=%s LIMIT 1", (analise_id,)).fetchone():
+                raise ValueError("A análise não possui pesos por critério gravados; não pode ser homologada.")
             conn.execute("UPDATE ahp.comparacao_colaborativa_ambiente SET analise_homologada_id=%s WHERE id=%s", (analise_id, ambiente_id))
         row = conn.execute(query, params).fetchone()
         if row and hierarquizacao_data:

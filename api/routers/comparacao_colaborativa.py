@@ -11,6 +11,7 @@ from psycopg.errors import ForeignKeyViolation
 
 from api.deps.auth import require_analyst, require_authenticated
 from api.exceptions import DatabaseUnavailableError, DemandaValidationError
+from api.nome_arquivo import anexo
 from api.schemas.comparacao_colaborativa import (
     AcessoColaborativoSchema,
     AmbienteColaborativoCreateSchema,
@@ -20,6 +21,7 @@ from api.schemas.comparacao_colaborativa import (
     InscricaoPublicaSchema,
     AnaliseColaborativaCreateSchema,
     AnaliseColaborativaResponseSchema,
+    ExclusaoAnalisesSchema,
     PesosGlobaisCreateSchema,
     RespostaColaborativaCreateSchema,
     RespostaColaborativaInicioSchema,
@@ -33,7 +35,7 @@ from api.services import comparacao_colaborativa_service as service
 from api.services import email_resposta_colaborador
 from api.services.session_service import SessionUser
 from pydantic import BaseModel, Field
-from typing import Any
+from typing import Any, Literal
 from api.services import matrizes_criterios
 
 router = APIRouter(prefix="/ahp/comparacao-colaborativa", tags=["ahp-comparacao-colaborativa"])
@@ -345,6 +347,31 @@ def criar_analise(ambiente_id: str, body: AnaliseColaborativaCreateSchema, user:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
+@router.delete("/ambientes/{ambiente_id}/analises")
+def excluir_analises(ambiente_id: UUID, body: ExclusaoAnalisesSchema, _user: SessionUser = Depends(require_analyst)) -> dict:
+    try:
+        return {"excluidos": service.excluir_analises(str(ambiente_id), [str(i) for i in body.ids])}
+    except service.HomologadaError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except DemandaValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DatabaseUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/analises/{analise_id}/relatorio.pdf")
+def relatorio_pdf_analise(analise_id: UUID, _user: SessionUser = Depends(require_analyst)) -> Response:
+    try:
+        nome, conteudo = service.relatorio_pdf_analise(str(analise_id))
+    except DemandaValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DatabaseUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return Response(conteudo, media_type="application/pdf", headers={
+        "Content-Disposition": anexo(nome), "Cache-Control": "no-store",
+    })
+
+
 @router.post("/analises/{analise_id}/homologar", response_model=AnaliseColaborativaResponseSchema)
 def homologar_analise(analise_id: str, user: SessionUser = Depends(require_analyst)) -> AnaliseColaborativaResponseSchema:
     try:
@@ -386,11 +413,12 @@ def obter_ambiente_id(
 def consolidar_ambiente(
     ambiente_id: str,
     request: Request,
+    metodo: Literal["geometrica", "aritmetica", "mediana", "moda"] = "aritmetica",
     _user: SessionUser = Depends(require_analyst),
 ) -> AmbienteColaborativoResponseSchema:
-    """Consolida as respostas consistentes por média geométrica (AIJ)."""
+    """Consolida as respostas consistentes pela medida de tendência central escolhida (AIJ)."""
     try:
-        return service.consolidar_ambiente(ambiente_id, base_url=_base_url(request))
+        return service.consolidar_ambiente(ambiente_id, base_url=_base_url(request), metodo=metodo)
     except DemandaValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except DatabaseUnavailableError as exc:

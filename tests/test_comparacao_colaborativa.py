@@ -210,6 +210,83 @@ def test_excluir_inscricao_publica_exige_permissao_e_delimita_o_julgamento(monke
     assert chamadas == [(AMBIENTE_ID, HIERARQUIZACAO_ID), (HIERARQUIZACAO_ID, HIERARQUIZACAO_ID)]
 
 
+def _repo_excluir_calculos(monkeypatch, linhas):
+    """Repositório de análises com conexão simulada; devolve as instruções SQL executadas."""
+    from api.repositories import comparacao_colaborativa_analise_repository as analise_repo
+
+    sqls = []
+    contexto = MagicMock()
+    conn = contexto.__enter__.return_value
+
+    def executar(consulta, params=None):
+        sqls.append(consulta)
+        resultado = MagicMock()
+        resultado.fetchall.return_value = linhas if consulta.lstrip().startswith("SELECT") else [{"id": l["id"]} for l in linhas]
+        return resultado
+
+    conn.execute.side_effect = executar
+    monkeypatch.setattr(analise_repo, "get_connection", lambda: contexto)
+    return analise_repo, sqls
+
+
+def test_excluir_calculo_remove_so_a_analise_e_preserva_respostas(monkeypatch):
+    analise_id = "66666666-6666-6666-6666-666666666666"
+    analise_repo, sqls = _repo_excluir_calculos(monkeypatch, [{"id": analise_id, "status": "calculada", "vigente": False}])
+    monkeypatch.setattr(service, "analise_repo", analise_repo)
+    assert service.excluir_analises(AMBIENTE_ID, [analise_id, analise_id]) == [analise_id]
+    exclusoes = [s for s in sqls if s.lstrip().startswith("DELETE")]
+    assert len(exclusoes) == 1 and "FROM ahp.comparacao_colaborativa_analise " in exclusoes[0]
+    assert not any("comparacao_colaborativa_resposta" in s or "inscric" in s for s in exclusoes)
+    assert not any(" LIKE " in s.upper() for s in sqls)
+
+
+@pytest.mark.parametrize("linha", [
+    {"status": "homologada", "vigente": True},
+    {"status": "arquivada", "vigente": True},
+    {"status": "homologada", "vigente": False},
+], ids=["homologada_vigente", "vigente", "homologada"])
+def test_excluir_calculo_bloqueia_analise_homologada(monkeypatch, linha):
+    analise_id = "66666666-6666-6666-6666-666666666666"
+    analise_repo, sqls = _repo_excluir_calculos(monkeypatch, [{"id": analise_id, **linha}])
+    monkeypatch.setattr(service, "analise_repo", analise_repo)
+    with pytest.raises(service.HomologadaError, match="homologada"):
+        service.excluir_analises(AMBIENTE_ID, [analise_id])
+    assert not any(s.lstrip().startswith("DELETE") for s in sqls)
+
+
+def test_excluir_calculo_rejeita_ids_de_outro_ambiente(monkeypatch):
+    analise_repo, sqls = _repo_excluir_calculos(monkeypatch, [])
+    monkeypatch.setattr(service, "analise_repo", analise_repo)
+    with pytest.raises(DemandaValidationError, match="não pertencem"):
+        service.excluir_analises(AMBIENTE_ID, ["77777777-7777-7777-7777-777777777777"])
+    assert not any(s.lstrip().startswith("DELETE") for s in sqls)
+
+
+def test_rota_excluir_analises_exige_permissao_e_mapeia_bloqueios(monkeypatch):
+    chamadas = []
+
+    def excluir(ambiente_id, ids):
+        chamadas.append((ambiente_id, ids))
+        if ids == [CONFIG_ID]:
+            raise service.HomologadaError("Uma análise homologada não pode ser excluída.")
+        if ids == [HIERARQUIZACAO_ID]:
+            raise DemandaValidationError("Há análises que não pertencem a este julgamento.")
+        return ids
+
+    monkeypatch.setattr(service, "excluir_analises", excluir)
+    rota = f"/api/ahp/comparacao-colaborativa/ambientes/{AMBIENTE_ID}/analises"
+    corpo = {"ids": [AMBIENTE_ID]}
+    assert TestClient(app).request("DELETE", rota, json=corpo).status_code == 401
+    assert _client_autenticado("VISUALIZADOR").request("DELETE", rota, json=corpo).status_code == 403
+    assert chamadas == []
+    gestor = _client_autenticado()
+    resposta = gestor.request("DELETE", rota, json=corpo)
+    assert resposta.status_code == 200 and resposta.json() == {"excluidos": [AMBIENTE_ID]}
+    assert gestor.request("DELETE", rota, json={"ids": [CONFIG_ID]}).status_code == 409
+    assert gestor.request("DELETE", rota, json={"ids": [HIERARQUIZACAO_ID]}).status_code == 422
+    assert gestor.request("DELETE", rota, json={"ids": []}).status_code == 422
+
+
 def _ambiente_row(**extra) -> dict:
     row = {
         "id": AMBIENTE_ID,
@@ -657,6 +734,37 @@ def test_media_geometrica_sem_matrizes_e_erro() -> None:
         service.media_geometrica_matrizes([])
 
 
+def test_agregar_matrizes_aplica_a_medida_escolhida() -> None:
+    m1 = [[1.0, 3.0], [1 / 3, 1.0]]
+    m2 = [[1.0, 9.0], [1 / 9, 1.0]]
+    m3 = [[1.0, 9.0], [1 / 9, 1.0]]
+    esperado = {"aritmetica": 7.0, "geometrica": (3 * 9 * 9) ** (1 / 3), "mediana": 9.0, "moda": 9.0}
+    for metodo, valor in esperado.items():
+        agregada = service.agregar_matrizes([m1, m2, m3], metodo)
+        assert agregada[0][1] == pytest.approx(valor), metodo
+        assert agregada[1][0] == pytest.approx(1 / valor), metodo
+    with pytest.raises(DemandaValidationError):
+        service.agregar_matrizes([m1], "inexistente")
+
+
+def test_media_aritmetica_preserva_reciprocidade_e_diagonal() -> None:
+    m1 = [[1.0, 3.0], [1 / 3, 1.0]]
+    m2 = [[1.0, 1 / 5], [5.0, 1.0]]
+
+    resultado = service.media_aritmetica_matrizes([m1, m2])
+
+    assert resultado[0][1] == pytest.approx((3.0 + 1 / 5) / 2)
+    assert resultado[0][1] * resultado[1][0] == pytest.approx(1.0)
+    assert resultado[0][0] == pytest.approx(1.0)
+
+
+def test_media_aritmetica_rejeita_dimensoes_diferentes_e_nao_positivos() -> None:
+    with pytest.raises(DemandaValidationError):
+        service.media_aritmetica_matrizes([[[1.0, 2.0], [0.5, 1.0]], [[1.0]]])
+    with pytest.raises(DemandaValidationError):
+        service.media_aritmetica_matrizes([[[1.0, 0.0], [0.5, 1.0]]])
+
+
 def test_resposta_usa_snapshot_de_criterios_e_ambiente_correto(monkeypatch) -> None:
     gravado: dict = {}
     monkeypatch.setattr(repo, "get_ambiente_by_token", lambda _token: _ambiente_row())
@@ -767,11 +875,12 @@ def test_consolidar_ambiente_grava_media_geometrica_e_status(monkeypatch) -> Non
 
     assert gravado["status"] == "consolidada"
     assert gravado["respostas_consolidadas"] == 2
-    # médias geométricas de 3 e 1/3 → 1 (matriz neutra)
-    assert gravado["matriz_consolidada"][0][1] == pytest.approx(1.0)
+    # média aritmética de 3 e 1/3 → 5/3, com o recíproco no triângulo inferior
+    assert gravado["matriz_consolidada"][0][1] == pytest.approx(5 / 3)
+    assert gravado["matriz_consolidada"][1][0] == pytest.approx(3 / 5)
     assert gravado["consistente"] is True
     assert gravado["hierarquizacao_data"]["comparacao_colaborativa"]["modo_preenchimento"] == "colaborativo"
-    assert gravado["hierarquizacao_data"]["comparacao_colaborativa"]["matriz_comparacao"][0][1] == pytest.approx(1.0)
+    assert gravado["hierarquizacao_data"]["comparacao_colaborativa"]["matriz_comparacao"][0][1] == pytest.approx(5 / 3)
     assert resultado.status == "consolidada"
     assert resultado.consolidacao is not None
     assert resultado.consolidacao.respostas_consolidadas == 2
@@ -886,8 +995,9 @@ def test_rota_lista_todas_as_rodadas_da_configuracao(monkeypatch) -> None:
 def test_rota_consolidar_resolve_para_consolidar_ambiente(monkeypatch) -> None:
     chamado: dict = {}
 
-    def fake_consolidar(ambiente_id: str, *, base_url: str = ""):
+    def fake_consolidar(ambiente_id: str, *, base_url: str = "", metodo: str = "aritmetica"):
         chamado["ambiente_id"] = ambiente_id
+        chamado["metodo"] = metodo
         row = _ambiente_row(
             status="consolidada",
             matriz_consolidada=[[1.0, 1.0], [1.0, 1.0]],
@@ -1258,6 +1368,26 @@ def test_pesos_globais_com_fontes_manuais_ou_ahp_e_homologacao(monkeypatch):
         assert resultado["pesos_consolidados"] == pytest.approx([.375, .125, .16, .24, .1])
         assert resultado["estatisticas_analise"]["pesos_locais"] == [.75, .25, .4, .6, 1.]
         assert resultado["estatisticas_analise"]["analise_dimensoes_id"] == fonte.get("analise_dimensoes_id")
+        assert resultado["estatisticas_analise"]["base_pesos"] == "ponderados"
+        assert resultado["estatisticas_analise"]["parcial"] is False
+        filhas = resultado["pesos_criterios"]
+        assert [f["ranking"] for f in filhas] == [1, 2, 3, 4, 5]
+        assert [f["peso_global"] for f in filhas] == sorted((f["peso_global"] for f in filhas), reverse=True)
+        assert sum(f["peso_global"] for f in filhas) == pytest.approx(1)
+        assert filhas[0]["codigo"] == "CT1" and filhas[0]["peso_local"] == .75 and filhas[0]["peso_dimensao"] == .5
+        assert resultado["parcial"] is False and resultado["base_pesos"] == "ponderados"
+    bruto = gestor.post(caminho, json={**body, "percentuais_dimensoes": manual, "base_pesos": "brutos", "parcial": True})
+    assert bruto.status_code == 201, bruto.text
+    assert bruto.json()["pesos_consolidados"] == pytest.approx([.25, .0833333, .1333333, .2, .3333333], abs=1e-6)
+    assert bruto.json()["estatisticas_analise"]["base_pesos"] == "brutos"
+    assert bruto.json()["estatisticas_analise"]["parcial"] is True
+    assert bruto.json()["parcial"] is True and bruto.json()["base_pesos"] == "brutos"
+    assert sum(f["peso_global"] for f in bruto.json()["pesos_criterios"]) == pytest.approx(1)
+    assert gestor.post(caminho, json={**body, "analise_dimensoes_id": fonte_id}).status_code == 201
+    parcial_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+    analises[parcial_id] = {**analises[global_id], "id": parcial_id, "consistente": True,
+                            "estatisticas_analise": {**bruto.json()["estatisticas_analise"]}}
+    assert gestor.post(f"{base}/analises/{parcial_id}/homologar").status_code == 422
     origem["matriz_id"] = HIERARQUIZACAO_ID
     assert gestor.post(caminho, json={**body, "analise_dimensoes_id": fonte_id}).status_code == 422
     def homologar(ambiente_id, pesos, _, *, homologacao):
@@ -1371,7 +1501,46 @@ def test_duas_etapas_validam_uma_vez_e_agregam_pesos_individuais(monkeypatch):
     )]
     assert resultado["pesos_consolidados"] == pytest.approx(globais)
     assert resultado["estatisticas_analise"]["ordem_ranking"] == sorted(range(6), key=lambda i: -globais[i])
+    assert resultado["estatisticas_analise"]["base_pesos"] == "ponderados"
+    assert resultado["estatisticas_analise"]["parcial"] is False
+    assert resultado["estatisticas_analise"]["respostas_recebidas"] == 2
+    assert resultado["respostas_recebidas"] == 2 and resultado["convidados"] == 3 and resultado["parcial"] is False
+    filhas = resultado["pesos_criterios"]
+    assert [f["criterio_indice"] for f in filhas] == resultado["estatisticas_analise"]["ordem_ranking"]
+    assert [f["ranking"] for f in filhas] == list(range(1, 7)) and all(f["peso_local"] is None for f in filhas)
+    assert sum(f["peso_global"] for f in filhas) == pytest.approx(1)
 
+    espaco = gestor.get(f"{base}/ambientes/{ambiente['id']}/espaco-analitico")
+    assert espaco.status_code == 200, espaco.text
+    dimensoes = espaco.json()["dimensoes"]
+    assert dimensoes["dimensoes"] == ["Financeira", "Social", "Segurança"]
+    assert len(dimensoes["respostas"]) == 2 and len(dimensoes["estatisticas"]["por_par"]) == 3
+
+    por_medida = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={"nome": "Por medida", "metodo_agregacao": "geometrica"})
+    assert por_medida.status_code == 201, por_medida.text
+    dados = por_medida.json()["estatisticas_analise"]
+    assert dados["medida_tendencia_central"] == "geometrica" and dados["base_pesos"] == "ponderados"
+    assert sum(por_medida.json()["pesos_consolidados"]) == pytest.approx(1)
+    assert sum(dados["pesos_dimensoes"].values()) == pytest.approx(1)
+    bruta = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={
+        "nome": "Brutos parciais", "metodo_agregacao": "aritmetica", "base_pesos": "brutos", "parcial": True})
+    assert bruta.status_code == 201, bruta.text
+    dados_brutos = bruta.json()["estatisticas_analise"]
+    assert dados_brutos["base_pesos"] == "brutos" and dados_brutos["parcial"] is True
+    assert bruta.json()["parcial"] is True and bruta.json()["medida_tendencia_central"] == "aritmetica"
+    assert all(f["peso_local"] is not None for f in bruta.json()["pesos_criterios"])
+    assert sum(bruta.json()["pesos_consolidados"]) == pytest.approx(1)
+    assert bruta.json()["pesos_consolidados"][5] == pytest.approx(1 / 3)
+
+    so_ana = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={
+        "nome": "Só Ana", "metodo_agregacao": "aritmetica", "resposta_ids": [final_ana.json()["id"]]})
+    assert so_ana.status_code == 201, so_ana.text
+    assert [item["resposta_id"] for item in gravar.call_args.args[1]] == [final_ana.json()["id"]]
+    assert so_ana.json()["estatisticas_analise"]["respostas_recebidas"] == 1
+    assert so_ana.json()["respostas_incluidas"] == 1 and so_ana.json()["respostas_recebidas"] == 1
+    for invalido in ({"resposta_ids": []}, {"resposta_ids": ["00000000-0000-4000-8000-000000000099"]}, {"dimensao": "Social"}):
+        recusada = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={"nome": "Inválida", **invalido})
+        assert recusada.status_code == 422, invalido
 
 def test_associacao_extraordinaria_grava_dimensoes_somente_no_envio_valido(monkeypatch, tmp_path):
     from api.services import associacao_dimensoes_ahp, email_resposta_colaborador
@@ -1751,7 +1920,7 @@ def test_fluxo_colaborativo_completo(monkeypatch) -> None:
     assert resp.status_code == 200
     assert len(resp.json()) == 2
 
-    # 5. Gestor consolida por média geométrica (AIJ).
+    # 5. Gestor consolida por média aritmética (AIJ).
     resp = gestor.post(
         f"/api/ahp/comparacao-colaborativa/ambientes/{ambiente_id}/consolidar"
     )
@@ -1760,9 +1929,9 @@ def test_fluxo_colaborativo_completo(monkeypatch) -> None:
     assert corpo["status"] == "consolidada"
     cons = corpo["consolidacao"]
     assert cons["respostas_consolidadas"] == 2
-    # gm(3, 1/3) = 1 → matriz neutra, pesos iguais e RC = 0.
-    assert cons["matriz_consolidada"][0][1] == pytest.approx(1.0)
-    assert cons["pesos_consolidados"] == pytest.approx([0.5, 0.5])
+    # Consolidação por média aritmética (AIJ): (3 + 1/3) / 2 = 5/3; pesos 5/8 e 3/8 e RC = 0.
+    assert cons["matriz_consolidada"][0][1] == pytest.approx(5 / 3)
+    assert cons["pesos_consolidados"] == pytest.approx([5 / 8, 3 / 8])
     assert cons["consistente"] is True
     assert fake.ambientes[ambiente_id]["status"] == "consolidada"
     assert fake.ambientes[ambiente_id]["hierarquizacao_data_persistida"] is None
@@ -1786,3 +1955,53 @@ def test_julgamento_sem_matriz_na_hierarquizacao_nao_aceita_upload_alternativo(m
     monkeypatch.setattr(service.hierarq_repo,"get_by_id",lambda _: {"codigo":"H-1","nome":"Sem matriz","dados_hierarquizacao":{}})
     response = _client_autenticado().post("/api/ahp/comparacao-colaborativa/ambientes",json={"hierarquizacao_id":HIERARQUIZACAO_ID,"matriz_premissas_criterios":[{"criterio":"Outro A"},{"criterio":"Outro B"}],"convites":[{"email":"a@x.gov.br"}],"valido_ate":"2030-12-31T23:59:59+00:00"})
     assert response.status_code == 422, response.text
+
+
+def _ranking_parcial_de_duas_respostas(monkeypatch):
+    criterios = [{"Critério": n, "Dimensão": d} for n, d in (("Custo", "Financeira"), ("Prazo", "Financeira"), ("Acesso", "Social"))]
+    ambiente = {"id": CONFIG_ID, "nome": "Workshop PLI-SP 2050", "codigo": "JUL-1", "criterios": criterios,
+                "modo_comparacao": "duas_etapas", "convites": [{"email": "a@x.gov.br"}, {"email": "b@x.gov.br"}, {"email": "c@x.gov.br"}]}
+
+    def resposta(ident, nome, dimensoes, custo_prazo):
+        matriz = [[1, custo_prazo, 1], [1 / custo_prazo, 1, 1], [1, 1, 1]]
+        return {"id": ident, "nome_completo": nome, "email": f"{ident}@x.gov.br", "status": "enviada", "consistente": True,
+                "matriz_comparacao": matriz, "estatisticas": {
+                    "pesos_globais_individuais": [.4, .2, .4],
+                    "julgamento_dimensoes": {"resultado": {"CR": 0}, "dimensoes": ["Financeira", "Social"],
+                                             "matriz": [[1, dimensoes], [1 / dimensoes, 1]]}}}
+
+    respostas = [resposta("a", "Ana", 3, 3), resposta("b", "Bia", 1 / 3, 5)]
+    monkeypatch.setattr(service.repo, "get_ambiente_by_id", lambda _: ambiente)
+    monkeypatch.setattr(service.repo, "list_respostas", lambda _: respostas)
+    gravado = {}
+    monkeypatch.setattr(service.analise_repo, "insert_with_respostas", lambda dados, itens: gravado.update(dados, id=CONFIG_ID) or gravado)
+    monkeypatch.setattr(service.analise_repo, "get_by_id", lambda _: {**gravado, "ambiente_id": CONFIG_ID, "criado_em": None})
+    monkeypatch.setattr(service.analise_repo, "list_resposta_ids", lambda _: ["a", "b"])
+    payload = service.AnaliseColaborativaCreateSchema(nome="Parcial", metodo_agregacao="geometrica", parcial=True)
+    service._consolidar_prioridades_individuais(ambiente, respostas, "Parcial", None, payload)
+    return gravado
+
+
+def test_relatorio_pdf_da_parcial_identifica_recebidas_e_usa_nome_do_julgamento(monkeypatch):
+    _ranking_parcial_de_duas_respostas(monkeypatch)
+    nome, pdf = service.relatorio_pdf_analise(CONFIG_ID)
+    assert nome == "Workshop_PLI-SP_2050_relatorio_parcial_pesos_globais.pdf"
+    assert pdf.startswith(b"%PDF")
+    from io import BytesIO
+    from pypdf import PdfReader
+    assert len(PdfReader(BytesIO(pdf)).pages) <= 4
+    dados = service._dados_relatorio_pesos_globais(
+        service.analise_repo.get_by_id(CONFIG_ID), service.repo.get_ambiente_by_id(CONFIG_ID), service.repo.list_respostas(CONFIG_ID))
+    assert dados["parcial"] and (dados["respostas_recebidas"], dados["convidados"]) == (2, 3)
+    assert [len(par["notas"]) for par in dados["pares_dimensoes"]] == [2]
+    assert sum(linha["ponderado"] for linha in dados["criterios"]) == pytest.approx(1)
+    assert all(linha["ponderado"] == pytest.approx(linha["bruto"] * linha["peso_dimensao"]) for linha in dados["criterios"])
+
+
+def test_rota_do_relatorio_pdf_entrega_attachment(monkeypatch):
+    _ranking_parcial_de_duas_respostas(monkeypatch)
+    resposta = _client_autenticado().get(f"/api/ahp/comparacao-colaborativa/analises/{CONFIG_ID}/relatorio.pdf")
+    assert resposta.status_code == 200, resposta.text
+    assert resposta.headers["content-type"] == "application/pdf"
+    assert 'filename="Workshop_PLI-SP_2050_relatorio_parcial_pesos_globais.pdf"' in resposta.headers["content-disposition"]
+    assert resposta.content.startswith(b"%PDF")

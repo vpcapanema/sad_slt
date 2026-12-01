@@ -12,7 +12,7 @@
     let state = table.analysisControls;
     if (!state) {
       const headers = SLTTable.headers(table);
-      const existingSelection = body.id === 'ami-analysis-responses' || Boolean(body.querySelector('td:first-child input[type="checkbox"]'));
+      const existingSelection = body.id === 'ami-analysis-responses' || body.id === 'ami-global-responses' || Boolean(body.querySelector('td:first-child input[type="checkbox"]'));
       const selectHeader = existingSelection ? headers[0] : document.createElement('th');
       const headingRows = [...table.tHead.rows].filter(row => !row.classList.contains('cg-linha-grupo'));
       if (!existingSelection) { selectHeader.dataset.reportSelector = 'true'; headingRows[0].prepend(selectHeader); }

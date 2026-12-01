@@ -6,6 +6,7 @@ import unicodedata
 from copy import deepcopy
 from api.exceptions import DemandaValidationError
 from api.matriz_colunas import extrair_colunas
+from api.repositories import comparacao_colaborativa_analise_repository as analises
 from api.services.matrizes_criterios import comparavel, fase_criterio
 
 
@@ -36,6 +37,7 @@ def mapa_pesos(dados):
             )
     names = (official.get("pesos") or {}).get("criteria", [])
     values = (official.get("pesos") or {}).get("weights", [])
+    values = analises.pesos_vetor_da_analise(official["analise_homologada_id"], len(names)) or values
     if len(names) != len(values) or not names:
         raise DemandaValidationError("A análise homologada possui pesos incompatíveis com seus critérios.", field="pesos")
     matrix = official.get("criterios") or dados.get("cabecalho_grupo", {}).get("matriz_premissas_criterios")

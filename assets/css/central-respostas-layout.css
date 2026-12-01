@@ -97,53 +97,97 @@
   min-width: 0;
 }
 
-.ami-page #ami-analysis-workspace #ami-analysis-pairs-chart .ami-chart-stack {
-  grid-template-rows: auto auto auto;
+.ami-page #ami-analysis-workspace :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-stack {
+  grid-template-rows: auto auto auto auto;
   align-content: start;
 }
-.ami-page #ami-analysis-workspace #ami-analysis-pairs-plot {
+/* Regua da escala de Saaty: miniatura identica as do grafico, no lugar da barra de botoes da tabela ao lado.
+   A primeira coluna absorve o recuo do cartao para que a regua comece no mesmo ponto das demais. */
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-scale {
+  --ami-recuo-regua: calc(clamp(6px, .8vw, 12px) + 9px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 var(--ami-recuo-regua) 0 0;
+}
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-scale :is(.ami-chart-scale__line, .ami-chart-scale__title) { min-width: 0; grid-template-columns: calc(var(--ami-recuo-regua) + 2.4rem) auto minmax(0, 1fr) auto; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-scale__line { flex: 1 1 auto; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-scale__title { flex: 0 0 auto; height: 10px; align-items: center; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-scale__title .ami-pair-bars__end { visibility: hidden; margin: 0; transform: none; align-self: center; line-height: 1; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-chart-scale__name {
+  text-align: center;
+  white-space: nowrap;
+  color: var(--pli-deep);
+  font: 700 .625rem/1 Roboto, Arial, sans-serif;
+}
+/* Botoes de grupos de colunas da tabela de pares: redondos como os do filtro, com o simbolo do grupo. */
+.ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body, #ami-global-results) .admin-filter-bar .cg-botao {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: 0 0 25px;
+  width: 25px;
+  min-width: 25px;
+  height: 25px;
+  padding: 0;
+  border-radius: 50%;
+  font: 600 .74rem/1 Roboto, Arial, sans-serif;
+}
+.ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body, #ami-global-results) .admin-filter-bar .cg-botao { border: 1px solid var(--cg-cor); opacity: 1; }
+.ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body, #ami-global-results) .admin-filter-bar .cg-botao.is-ativo { background: var(--cg-cor) !important; color: #fff !important; }
+.ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body, #ami-global-results) .admin-filter-bar .cg-botao:not(.is-ativo) { background: #fff !important; color: var(--cg-cor) !important; }
+.ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body) .ami-stats-table.ami-oculta-julgadores [data-col-grupo="julgadores"],
+.ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body) .ami-stats-table.ami-oculta-medidas [data-col-grupo="medidas"],
+.ami-page #ami-global-results .ami-stats-table.ami-oculta-dimensao [data-col-grupo="dimensao"],
+.ami-page #ami-global-results .ami-stats-table.ami-oculta-local [data-col-grupo="local"],
+.ami-page .ami-stats-table.ami-oculta-ponderado [data-col-grupo="ponderado"] { display: none; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__judge-code[data-judge-open] { cursor: pointer; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__judge-code[data-judge-open]:hover { text-decoration: underline; }
+.ami-page #ami-analysis-workspace :is(#ami-analysis-pairs-plot, #ami-dim-pairs-plot) {
   box-sizing: border-box;
   max-height: none;
-  padding: 6px clamp(6px, .8vw, 12px);
+  padding: 6px clamp(6px, .8vw, 12px) 14px;
+  border: 1px solid #374151; /* mesma borda do conteiner da tabela (table-standard.css) */
   overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(18 59 86 / 30%) transparent;
 }
-.ami-page #ami-analysis-pairs-plot:focus-visible { outline: 2px solid var(--pli-blue); }
-.ami-page #ami-analysis-pairs-plot > .ami-empty { padding: 0 !important; margin: 0; }
-.ami-page #ami-analysis-pairs-chart #ami-analysis-pairs-plot .ami-pair-bars__grid {
+.ami-page :is(#ami-analysis-pairs-plot, #ami-dim-pairs-plot):focus-visible { outline: 2px solid var(--pli-blue); }
+.ami-page :is(#ami-analysis-pairs-plot, #ami-dim-pairs-plot) > .ami-empty { padding: 0 !important; margin: 0; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) :is(#ami-analysis-pairs-plot, #ami-dim-pairs-plot) .ami-pair-bars__grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 8px;
 }
-.ami-page #ami-analysis-pairs-chart .ami-pair-bars__grid > .ami-pair-bars__row { margin-bottom: 0; }
-.ami-page #ami-analysis-pairs-chart .ami-pair-bars__row > .ami-pair-bars__head {
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__grid > .ami-pair-bars__row { margin-bottom: 0; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__row > .ami-pair-bars__head {
   display: block;
   color: var(--pli-deep);
   font: 700 .75rem/1.3 Roboto, Arial, sans-serif;
   overflow-wrap: anywhere;
 }
-.ami-page #ami-analysis-pairs-chart .ami-pair-bars__line {
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__line {
   grid-template-columns: 2.4rem auto minmax(0, 1fr) auto;
   gap: 4px;
 }
-.ami-page #ami-analysis-pairs-chart .ami-pair-bars__line > :is(.ami-pair-bars__judge-code, .ami-pair-bars__end) {
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__line > :is(.ami-pair-bars__judge-code, .ami-pair-bars__end) {
   align-self: start;
   margin-top: .6rem;
   line-height: 1.2;
   transform: translateY(-50%);
 }
-.ami-page #ami-analysis-pairs-chart .ami-pair-bars__judge-code {
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__judge-code {
   color: var(--pli-deep);
   font-size: .6875rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.ami-page #ami-analysis-pairs-chart .ami-pair-bars__ruler { container-type: inline-size; }
+.ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__ruler { container-type: inline-size; }
 @container (max-width: 16rem) {
-  .ami-page #ami-analysis-pairs-chart .saaty-tick:not(.is-selected, :first-child, :nth-child(5), :nth-child(9)) .ami-pair-bars__tick-val,
-  .ami-page #ami-analysis-pairs-chart .saaty-tick.is-selected + .saaty-tick .ami-pair-bars__tick-val,
-  .ami-page #ami-analysis-pairs-chart .saaty-tick:has(+ .saaty-tick.is-selected) .ami-pair-bars__tick-val {
+  .ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .saaty-tick:not(.is-selected, :first-child, :nth-child(5), :nth-child(9)) .ami-pair-bars__tick-val,
+  .ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .saaty-tick.is-selected + .saaty-tick .ami-pair-bars__tick-val,
+  .ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .saaty-tick:has(+ .saaty-tick.is-selected) .ami-pair-bars__tick-val {
     visibility: hidden;
   }
 }
@@ -174,8 +218,40 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
-.ami-page .ami-weights-chart .ami-donut-chart li { padding: 2px 4px; }
+.ami-page .ami-weights-chart .ami-donut-chart li { padding: 2px 4px; grid-template-columns: .7rem auto auto; justify-content: start; gap: 6px; }
 .ami-page .ami-weights-chart .ami-donut-chart li :is(span, strong) { font-size: .725rem; }
+/* Rosca dupla: aneis mais finos para caberem um dentro do outro e duas legendas lado a lado. */
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__slice { stroke-width: 14; }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__slice:is(.is-hl, :focus-visible) { stroke-width: 16; }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__slice.is-sel { stroke-width: 17; }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla figcaption { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 1.25vw, 16px); align-items: start; }
+.ami-page .ami-analysis-chart.ami-weights-chart .ami-donut-chart--dupla { grid-template-columns: minmax(6rem, 8.5rem) minmax(0, 1fr); justify-items: stretch; align-items: center; column-gap: 16px; }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__plot { width: 100%; margin: 0; }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla li { white-space: nowrap; }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__coluna > strong { white-space: nowrap; }
+@media (max-width: 960px) {
+  .ami-page .ami-analysis-chart.ami-weights-chart .ami-donut-chart--dupla { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+  .ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__plot { width: min(100%, 12rem); margin: 0 auto; }
+}
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__plot span { font-size: min(.5625rem, 8cqi); }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla .ami-donut-chart__plot strong { font-size: min(.95rem, 13cqi); }
+.ami-page .ami-weights-chart .ami-donut-chart--dupla li strong { white-space: nowrap; }
+.ami-page .ami-weights-chart .ami-chart-nota { margin: 8px 0 0; text-align: left; }
+.ami-page .ami-weights-chart .ami-donut-chart__coluna > strong { display: block; margin-bottom: 4px; color: var(--pli-deep); font: 700 .6875rem/1.3 Montserrat, Arial, sans-serif; }
+.ami-page .ami-donut-chart__coluna li > span:nth-child(2) { overflow: visible; }
+.ami-page .ami-subsubtitulo { margin: 1rem 0 .5rem; color: var(--pli-deep); font: 700 .8125rem/1.3 Montserrat, Arial, sans-serif; }
+.ami-page .admin-filter-bar .ami-peso-dimensao {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 25px;
+  margin: 0;
+  color: var(--pli-deep);
+  font: 500 .74rem/1 Roboto, Arial, sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ami-page .admin-filter-bar .ami-peso-dimensao input { margin: 0; accent-color: var(--pli-blue); }
 
 .ami-page .ami-analysis-split.ami-analysis-split--table-labeled > .ami-table-label {
   grid-column: 1;
@@ -220,5 +296,88 @@
 
   .ami-page .ami-analysis-split.ami-analysis-split--table-labeled > .ami-analysis-chart {
     grid-row: 3;
+  }
+}
+
+/* Seletores da subseção de índices: três cards equivalentes, alinhados por linha (título, texto, seletor, dicas). */
+.ami-page #ami-analysis-workspace .ami-analysis-selectors {
+  grid-template-rows: auto auto auto 1fr;
+  gap: 8px 1rem;
+  margin-bottom: 12px;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 12px;
+  border: 1px solid var(--pli-border);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card > * {
+  margin: 0;
+  padding-inline: 12px;
+  align-self: start;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card > .ami-seletor-card__titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: stretch;
+  padding-block: 8px;
+  background: var(--pli-deep);
+  color: #fff;
+  font: 700 .72rem/1.3 Montserrat, Verdana, sans-serif;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card__titulo i {
+  flex: 0 0 auto;
+  width: 1rem;
+  text-align: center;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card > .ami-seletor-card__texto {
+  color: var(--pli-text);
+  font: 400 .68rem/1.45 Roboto, Arial, sans-serif;
+  text-align: justify;
+}
+
+.ami-page #ami-analysis-workspace .ami-analysis-selectors > .ami-seletor-card > select.c-form-control {
+  box-sizing: border-box;
+  width: calc(100% - 24px);
+  margin-inline: 12px;
+  padding-inline: .5rem;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card > .ami-seletor-card__dicas {
+  margin: 0;
+  padding-left: 28px;
+  color: var(--pli-muted);
+  font: 400 .64rem/1.45 Roboto, Arial, sans-serif;
+  text-align: left;
+}
+
+.ami-page #ami-analysis-workspace .ami-seletor-card__dicas li + li { margin-top: 4px; }
+.ami-page #ami-analysis-workspace .ami-seletor-card__dicas li:empty { display: none; }
+
+@media (max-width: 900px) {
+  .ami-page.ami-central-responsiva #ami-analysis-workspace .ami-analysis-selectors.ami-analysis-selectors {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .ami-page.ami-central-responsiva #ami-analysis-workspace .ami-analysis-selectors.ami-analysis-selectors > .ami-seletor-card,
+  .ami-page.ami-central-responsiva #ami-analysis-workspace .ami-analysis-selectors.ami-analysis-selectors > .ami-seletor-card:has(> #ami-analysis-measure) {
+    grid-column: auto;
+    grid-row: auto;
+    grid-template-rows: auto;
   }
 }

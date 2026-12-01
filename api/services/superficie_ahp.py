@@ -11,6 +11,7 @@ from typing import Any
 from api.db.connection import get_connection
 from api.exceptions import DemandaValidationError
 from api.repositories import comparacao_colaborativa_repository as repo
+from api.repositories import comparacao_colaborativa_analise_repository as analise_repo
 from api.services import ahp_engine
 
 
@@ -93,7 +94,7 @@ def pesos_consolidados(superficie: dict, ambiente_id: str) -> list[float]:
     if not math.isfinite(rc) or rc > 0.10:
         raise DemandaValidationError("A razão de consistência deve ser menor ou igual a 0,10.", field="razao_consistencia")
     pesos = resultado["weights"]
-    salvos = ambiente.get("pesos_consolidados") or []
+    salvos = analise_repo.pesos_vetor_do_ambiente(ambiente_id, len(pesos)) or ambiente.get("pesos_consolidados") or []
     if len(salvos) != len(pesos) or any(
         not math.isfinite(float(w)) or not math.isclose(float(w), p, rel_tol=1e-5, abs_tol=1e-6)
         for w, p in zip(salvos, pesos)

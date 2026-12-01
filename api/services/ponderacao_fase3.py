@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from api.exceptions import DemandaValidationError
 from api.repositories import comparacao_colaborativa_repository as julgamentos
+from api.repositories import comparacao_colaborativa_analise_repository as analises
 from api.services.pesos_homologados import aplicar_pesos, mapa_pesos
 from api.services.comparacao_colaborativa_service import _criterio_nomes
 from api.services.matrizes_criterios import exigir_compativel, exigir_julgamento_fase3
@@ -16,7 +17,7 @@ def pesos_do_julgamento(julgamento):
     if not integral:
         exigir_julgamento_fase3(julgamento)
     criterios = julgamento.get("criterios") or []
-    valores = julgamento.get("pesos_consolidados") or []
+    valores = analises.pesos_vetor_do_ambiente(str(julgamento["id"]), len(criterios)) or julgamento.get("pesos_consolidados") or []
     if not valores:
         raise DemandaValidationError("Os pesos consolidados deste julgamento ainda não estão disponíveis.", field="julgamento_id")
     try:

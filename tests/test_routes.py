@@ -367,7 +367,7 @@ def test_julgamentos_reusam_tabela_padrao_e_origem_das_hierarquizacoes() -> None
     assert "Tabela dos julgadores" in julgamentos_js
     assert "Tabela dos pesos de cada critério" in julgamentos_js
     assert "Tabela da consolidação das respostas" in julgamentos_js
-    assert "Tabela dos índices de importância de Saaty por par de critérios" in julgamentos_js
+    assert "Tabela dos índices de importância de Saaty por par de " in julgamentos_js
     assert "Matriz de comparação pareada do julgamento" in julgamentos_js
     assert 'class="sicard-table-label">Tabela dos pesos finais</p>' in julgamentos_js
     assert 'class="sicard-table-label">Matriz consolidada</p>' in julgamentos_js
@@ -537,7 +537,6 @@ def test_julgamentos_reusam_tabela_padrao_e_origem_das_hierarquizacoes() -> None
     assert "ratioLabel" in julgamentos_js
     assert "analysisPairBars" in julgamentos_js
     assert "analysisRangeBars" in julgamentos_js
-    assert "desvioIntensidade" in julgamentos_js
     assert "renderPairsSection" in julgamentos_js
     assert 'id="ami-judgments-edit-action"' in central_html
     assert 'id="ami-judgments-save-action"' in central_html

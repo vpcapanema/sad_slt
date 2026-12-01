@@ -49,6 +49,10 @@ from api.services import ahp_engine, contexto_julgamento_ahp, superficie_ahp, ma
 from api.services import associacao_dimensoes_ahp
 
 logger = logging.getLogger(__name__)
+
+
+class HomologadaError(DemandaValidationError):
+    """Exclusão bloqueada por envolver a análise homologada (HTTP 409)."""
 METODO_PESOS_GLOBAIS = "pesos_por_dimensao"
 METODO_PRIORIDADES_INDIVIDUAIS = "media_pesos_individuais"
 
@@ -1532,8 +1536,7 @@ def excluir_resposta(resposta_id: str) -> None:
         raise DemandaValidationError("Resposta não encontrada.", field="resposta_id")
 
 
-def media_geometrica_matrizes(matrizes: list[list[list[float]]]) -> list[list[float]]:
-    """Agrega matrizes pareadas por média geométrica elemento a elemento (AIJ)."""
+def _dimensao_comum(matrizes: list[list[list[float]]]) -> int:
     if not matrizes:
         raise DemandaValidationError("Não há matrizes para consolidar.", field="respostas")
     n = len(matrizes[0])
@@ -1543,6 +1546,37 @@ def media_geometrica_matrizes(matrizes: list[list[list[float]]]) -> list[list[fl
                 "As respostas possuem matrizes de dimensões diferentes.",
                 field="respostas",
             )
+    return n
+
+
+def media_aritmetica_matrizes(matrizes: list[list[list[float]]]) -> list[list[float]]:
+    """Agrega matrizes pareadas pela média aritmética do triângulo superior (AIJ).
+
+    O triângulo inferior recebe o recíproco, de modo que a matriz do grupo
+    permanece recíproca; a diagonal é 1.
+    """
+    n = _dimensao_comum(matrizes)
+    k = len(matrizes)
+    consolidada = [[1.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            soma = 0.0
+            for m in matrizes:
+                valor = float(m[i][j])
+                if valor <= 0:
+                    raise DemandaValidationError(
+                        "Há valores inválidos (≤ 0) nas matrizes enviadas.",
+                        field="respostas",
+                    )
+                soma += valor
+            consolidada[i][j] = soma / k
+            consolidada[j][i] = 1 / consolidada[i][j]
+    return consolidada
+
+
+def media_geometrica_matrizes(matrizes: list[list[list[float]]]) -> list[list[float]]:
+    """Agrega matrizes pareadas por média geométrica elemento a elemento (AIJ)."""
+    n = _dimensao_comum(matrizes)
     k = len(matrizes)
     consolidada: list[list[float]] = []
     for i in range(n):
@@ -1562,6 +1596,27 @@ def media_geometrica_matrizes(matrizes: list[list[list[float]]]) -> list[list[fl
     return consolidada
 
 
+def agregar_matrizes(matrizes: list[list[list[float]]], metodo: str) -> list[list[float]]:
+    """Agrega as matrizes individuais pela medida de tendência central escolhida (AIJ).
+
+    Aritmética, mediana e moda incidem sobre o triângulo superior; o inferior recebe o recíproco.
+    """
+    if metodo == "geometrica":
+        return media_geometrica_matrizes(matrizes)
+    if metodo == "aritmetica":
+        return media_aritmetica_matrizes(matrizes)
+    calcular = {"mediana": _mediana, "moda": _moda_para_matriz}.get(metodo)
+    if calcular is None:
+        raise DemandaValidationError("Medida de agregação inválida.", field="metodo_agregacao")
+    n = _dimensao_comum(matrizes)
+    consolidada = [[1.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            consolidada[i][j] = calcular([float(m[i][j]) for m in matrizes])
+            consolidada[j][i] = 1 / consolidada[i][j]
+    return consolidada
+
+
 def _analise_response(row: dict[str, Any]) -> AnaliseColaborativaResponseSchema:
     pareada = row["metodo_agregacao"] not in {METODO_PESOS_GLOBAIS, METODO_PRIORIDADES_INDIVIDUAIS}
     return AnaliseColaborativaResponseSchema(
@@ -1576,6 +1631,10 @@ def _analise_response(row: dict[str, Any]) -> AnaliseColaborativaResponseSchema:
         respostas_incluidas=int(row.get("respostas_incluidas") or 0), resposta_ids=analise_repo.list_resposta_ids(str(row["id"])),
         criadoEm=_iso(row.get("criado_em")) or "", atualizadoEm=_iso(row.get("atualizado_em")) or "",
         homologadoEm=_iso(row.get("homologado_em")),
+        parcial=bool(row.get("parcial")), base_pesos=row.get("base_pesos"),
+        medida_tendencia_central=row.get("medida_tendencia_central"),
+        respostas_recebidas=row.get("respostas_recebidas"), convidados=row.get("convidados"),
+        calculado_em=_iso(row.get("calculado_em")), pesos_criterios=row.get("pesos_criterios") or [],
     )
 
 
@@ -1664,9 +1723,16 @@ def criar_analise(ambiente_id: str, payload: AnaliseColaborativaCreateSchema, us
     _exigir_criterios_julgamento(ambiente)
     respostas = [r for r in repo.list_respostas(ambiente_id) if r.get("status", "enviada") == "enviada"]
     if ambiente.get("modo_comparacao") == "duas_etapas":
-        if payload.dimensao or payload.resposta_ids is not None:
-            raise DemandaValidationError("A consolidação em duas etapas inclui todas as respostas validadas.", field="resposta_ids")
-        return _consolidar_prioridades_individuais(ambiente, respostas, payload.nome, usuario_id)
+        if payload.dimensao:
+            raise DemandaValidationError("A consolidação em duas etapas considera a matriz inteira, sem recorte por dimensão.", field="dimensao")
+        if payload.resposta_ids is not None:
+            escolhidas = {str(v) for v in payload.resposta_ids}
+            if not escolhidas:
+                raise DemandaValidationError("Selecione ao menos uma resposta para calcular os pesos globais.", field="resposta_ids")
+            if escolhidas - {str(r["id"]) for r in respostas}:
+                raise DemandaValidationError("Há respostas que não pertencem a este julgamento ou ainda não foram enviadas.", field="resposta_ids")
+            respostas = [r for r in respostas if str(r["id"]) in escolhidas]
+        return _consolidar_prioridades_individuais(ambiente, respostas, payload.nome, usuario_id, payload)
     selecionadas = {str(v) for v in payload.resposta_ids} if payload.resposta_ids is not None else None
     if selecionadas is not None:
         if selecionadas - {str(r["id"]) for r in respostas}:
@@ -1690,16 +1756,8 @@ def criar_analise(ambiente_id: str, payload: AnaliseColaborativaCreateSchema, us
     if superficie_vinculada:
         for resposta in respostas:
             _validar_matriz_pareada(resposta["matriz_comparacao"], len(ambiente.get("criterios") or []))
-    consolidada = media_geometrica_matrizes([r["matriz_comparacao"] for r in respostas])
     metodo = payload.metodo_agregacao
-    calcular = {"aritmetica": lambda valores: sum(valores) / len(valores), "mediana": _mediana, "moda": _moda_para_matriz}.get(metodo)
-    for i in range(len(consolidada)):
-        consolidada[i][i] = 1.0
-        for j in range(i + 1, len(consolidada)):
-            if calcular:
-                valores = [float(r["matriz_comparacao"][i][j]) for r in respostas]
-                consolidada[i][j] = calcular(valores)
-            consolidada[j][i] = 1 / consolidada[i][j]
+    consolidada = agregar_matrizes([r["matriz_comparacao"] for r in respostas], metodo)
     resultado = ahp_engine.analyze_matrix(consolidada)
     nomes = _criterio_nomes(criterios_recorte)
     estatisticas = _estatisticas_respostas(respostas, nomes)
@@ -1734,8 +1792,49 @@ def _pesos_validos(valores: list[float], quantidade: int) -> bool:
     )
 
 
+def _linhas_pesos_criterios(criterios: list[dict[str, Any]], pesos: list[float], dados: dict[str, Any]) -> list[dict[str, Any]]:
+    """Uma linha por critério, já na ordem do ranking, como a tabela da interface a exibe."""
+    if len(criterios) != len(pesos) or not math.isclose(math.fsum(pesos), 1.0, abs_tol=1e-6):
+        raise DemandaValidationError("Os pesos globais devem cobrir todos os critérios e somar 1.", field="pesos")
+    nomes = _criterio_nomes(criterios)
+    ordem = dados.get("ordem_ranking") or sorted(range(len(pesos)), key=lambda i: -pesos[i])
+    pesos_dimensoes, pesos_locais = dados.get("pesos_dimensoes"), dados.get("pesos_locais")
+    com_locais = bool(pesos_dimensoes and pesos_locais)
+    faixas = dados.get("faixas_pesos_individuais") or []
+    linhas = []
+    for posicao, i in enumerate(ordem):
+        dimensao = _dimensao(criterios[i])
+        faixa = faixas[i] if i < len(faixas) else {}
+        linhas.append({
+            "criterio_indice": i, "ranking": posicao + 1, "codigo": f"CT{i + 1}", "criterio": nomes[i], "dimensao": dimensao,
+            "peso_dimensao": pesos_dimensoes.get(dimensao) if com_locais else None,
+            "peso_local": pesos_locais[i] if com_locais else None,
+            "peso_global": pesos[i], "peso_global_minimo": faixa.get("minimo"), "peso_global_maximo": faixa.get("maximo"),
+        })
+    return linhas
+
+
+def _pesos_da_analise(analise: dict[str, Any]) -> list[float]:
+    """peso_global por critério, lido das linhas gravadas; sem elas, o JSONB da análise."""
+    linhas = sorted(analise.get("pesos_criterios") or [], key=lambda p: p["criterio_indice"])
+    if linhas and [p["criterio_indice"] for p in linhas] == list(range(len(analise["pesos_consolidados"]))):
+        return [float(p["peso_global"]) for p in linhas]
+    return analise.get("pesos_consolidados") or []
+
+
+def _datahora(valor: Any) -> datetime | None:
+    if isinstance(valor, str):
+        return datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    return valor
+
+
 def _gravar_analise_de_pesos(ambiente_id, nome, metodo, respostas, estatisticas, pesos, usuario_id):
+    linhas = _linhas_pesos_criterios(estatisticas["criterios_atribuidos"], pesos, estatisticas)
     row = analise_repo.insert_with_respostas({
+        "parcial": bool(estatisticas.get("parcial")), "base_pesos": estatisticas.get("base_pesos") or "ponderados",
+        "medida_tendencia_central": estatisticas.get("medida_tendencia_central"),
+        "respostas_recebidas": estatisticas.get("respostas_recebidas"), "convidados": estatisticas.get("convidados"),
+        "calculado_em": _datahora(estatisticas.get("calculado_em")), "pesos_criterios": linhas,
         "ambiente_id": ambiente_id, "codigo": "ANL-" + secrets.token_hex(6).upper(), "nome": nome,
         "metodo_agregacao": metodo, "rc_maximo": 0.10, "excluir_inconsistentes": True,
         "matriz_consolidada": [], "pesos_consolidados": pesos,
@@ -1747,26 +1846,98 @@ def _gravar_analise_de_pesos(ambiente_id, nome, metodo, respostas, estatisticas,
     return _analise_response(row)
 
 
-def _consolidar_prioridades_individuais(ambiente, respostas, nome, usuario_id):
-    if not nome.strip():
-        raise DemandaValidationError("Informe o nome da análise.", field="nome")
-    if not respostas:
-        raise DemandaValidationError("Nenhuma resposta concluiu as duas etapas.", field="respostas")
+def _participantes_do_julgamento(ambiente: dict[str, Any]) -> int:
+    if ambiente.get("modo_participacao") == "publico":
+        return len(repo.list_inscricoes(str(ambiente["id"])))
+    return len(ambiente.get("convites") or [])
+
+
+def _registro_de_parcial(ambiente: dict[str, Any], recebidas: int, parcial: bool) -> dict[str, Any]:
+    """Identifica a fotografia das respostas usada no cálculo dos pesos globais."""
+    return {
+        "parcial": parcial, "respostas_recebidas": recebidas,
+        "convidados": _participantes_do_julgamento(ambiente),
+        "calculado_em": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+def _pesos_globais_da_base(
+    base_pesos: str, pesos_dimensoes: list[float], pesos_locais: list[float], grupos: dict[str, list[int]],
+) -> list[float]:
+    """Peso do critério sob a base escolhida.
+
+    Ponderado: peso da dimensão × peso do critério dentro da dimensão (soma 1).
+    Bruto: só o peso do critério dentro da dimensão; cada dimensão soma 1, então
+    o conjunto é dividido pelo número de dimensões para continuar somando 1.
+    """
+    globais = [0.0] * len(pesos_locais)
+    for posicao, indices in enumerate(grupos.values()):
+        for i in indices:
+            globais[i] = (pesos_locais[i] / len(grupos)) if base_pesos == "brutos" else pesos_dimensoes[posicao] * pesos_locais[i]
+    return globais
+
+
+def _pesos_da_matriz(matriz: list[list[float]]) -> dict[str, Any]:
+    if len(matriz) == 1:
+        return {"weights": [1.0], "CR": 0.0}
+    return ahp_engine.analyze_matrix(matriz)
+
+
+def _respostas_validas_duas_etapas(ambiente, respostas):
     criterios = ambiente["criterios"]
-    individuais = []
     for resposta in respostas:
         dados = resposta.get("estatisticas") or {}
         pesos = dados.get("pesos_globais_individuais") or []
         if (not resposta.get("consistente") or not (dados.get("julgamento_dimensoes") or {}).get("resultado")
                 or _criterios_resposta(ambiente, resposta) != criterios or not _pesos_validos(pesos, len(criterios))):
             raise DemandaValidationError("Há uma resposta registrada sem validação e pesos das duas etapas.", field="respostas")
-        individuais.append(pesos)
+
+
+def _consolidar_prioridades_individuais(ambiente, respostas, nome, usuario_id, payload=None):
+    if not nome.strip():
+        raise DemandaValidationError("Informe o nome da análise.", field="nome")
+    if not respostas:
+        raise DemandaValidationError("Nenhuma resposta concluiu as duas etapas.", field="respostas")
+    criterios = ambiente["criterios"]
+    _respostas_validas_duas_etapas(ambiente, respostas)
+    individuais = [(r.get("estatisticas") or {})["pesos_globais_individuais"] for r in respostas]
+    base_pesos = payload.base_pesos if payload else "ponderados"
     por_criterio = list(zip(*individuais, strict=True))
-    pesos = [math.fsum(valores) / len(valores) for valores in por_criterio]
+    registro = _registro_de_parcial(ambiente, len(respostas), bool(payload and payload.parcial))
+    por_medida = bool(payload and "metodo_agregacao" in payload.model_fields_set)
+    if not por_medida and base_pesos == "ponderados":
+        pesos = [math.fsum(valores) / len(valores) for valores in por_criterio]
+        medida = None
+        extras: dict[str, Any] = {}
+    else:
+        metodo = payload.metodo_agregacao if payload else "aritmetica"
+        grupos = _grupos_comparacao(criterios)
+        dimensoes = list(grupos)
+        for resposta in respostas:
+            if (resposta["estatisticas"]["julgamento_dimensoes"].get("dimensoes") or dimensoes) != dimensoes:
+                raise DemandaValidationError("As dimensões da resposta não correspondem às do julgamento.", field="respostas")
+        resultado_dimensoes = _pesos_da_matriz(agregar_matrizes(
+            [r["estatisticas"]["julgamento_dimensoes"]["matriz"] for r in respostas], metodo))
+        pesos_locais = [1.0] * len(criterios)
+        rc_por_dimensao: dict[str, float] = {}
+        for nome_dimensao, indices in grupos.items():
+            resultado_local = _pesos_da_matriz(agregar_matrizes(
+                [_submatriz(r["matriz_comparacao"], indices) for r in respostas], metodo))
+            rc_por_dimensao[nome_dimensao] = float(resultado_local["CR"])
+            for i, peso in zip(indices, resultado_local["weights"], strict=True):
+                pesos_locais[i] = peso
+        pesos = _pesos_globais_da_base(base_pesos, resultado_dimensoes["weights"], pesos_locais, grupos)
+        medida = metodo
+        extras = {
+            "pesos_dimensoes": dict(zip(dimensoes, resultado_dimensoes["weights"], strict=True)),
+            "pesos_locais": pesos_locais, "rc_dimensoes": float(resultado_dimensoes["CR"]),
+            "rc_por_dimensao": rc_por_dimensao,
+        }
     dados = {
         "criterios_atribuidos": criterios, "criterios_com_pesos": _criterios_com_pesos(criterios, pesos),
         "faixas_pesos_individuais": [{"minimo": min(valores), "maximo": max(valores)} for valores in por_criterio],
         "ordem_ranking": sorted(range(len(criterios)), key=lambda i: -pesos[i]),
+        "base_pesos": base_pesos, "medida_tendencia_central": medida, **registro, **extras,
     }
     return _gravar_analise_de_pesos(
         str(ambiente["id"]), nome.strip(), METODO_PRIORIDADES_INDIVIDUAIS,
@@ -1799,7 +1970,7 @@ def _pesos_das_dimensoes(
         raise DemandaValidationError("Selecione um julgamento das dimensões da mesma matriz, com homologação vigente.", field="analise_dimensoes_id")
     criterios = origem.get("criterios") or []
     nomes = _criterio_nomes(criterios)
-    pesos = analise.get("pesos_consolidados") or []
+    pesos = _pesos_da_analise(analise)
     if (set(nomes) != grupos.keys() or len(nomes) != len(grupos) or not _pesos_validos(pesos, len(nomes))
             or (analise.get("estatisticas_analise") or {}).get("criterios_atribuidos") != criterios):
         raise DemandaValidationError("A análise homologada deve conter pesos válidos para todas as dimensões desta matriz.", field="analise_dimensoes_id")
@@ -1822,7 +1993,6 @@ def compor_pesos_globais(
     if payload.analises_locais.keys() != {dimensao for dimensao, indices in grupos.items() if len(indices) > 1}:
         raise DemandaValidationError("Selecione uma análise local para cada dimensão com dois ou mais critérios.", field="analises_locais")
     pesos_locais = [1.0] * len(criterios)
-    pesos_globais = [0.0] * len(criterios)
     respostas: set[str] = set()
     for dimensao, indices in grupos.items():
         if len(indices) > 1:
@@ -1838,16 +2008,36 @@ def compor_pesos_globais(
             for i, peso in zip(indices, pesos, strict=True):
                 pesos_locais[i] = peso
             respostas.update(analise_repo.list_resposta_ids(analise_id))
-        for i in indices:
-            pesos_globais[i] = pesos_dimensoes[dimensao] * pesos_locais[i]
+    pesos_globais = _pesos_globais_da_base(
+        payload.base_pesos, [pesos_dimensoes[dimensao] for dimensao in grupos], pesos_locais, grupos)
 
     dados = {
         "criterios_atribuidos": criterios, "criterios_com_pesos": _criterios_com_pesos(criterios, pesos_globais),
         "pesos_dimensoes": pesos_dimensoes, "pesos_locais": pesos_locais,
         "analises_locais": {dimensao: str(ident) for dimensao, ident in payload.analises_locais.items()},
         "analise_dimensoes_id": str(payload.analise_dimensoes_id) if payload.analise_dimensoes_id else None,
+        "base_pesos": payload.base_pesos,
+        **_registro_de_parcial(ambiente, len(respostas), payload.parcial),
     }
     return _gravar_analise_de_pesos(ambiente_id, nome, METODO_PESOS_GLOBAIS, respostas, dados, pesos_globais, usuario_id)
+
+
+def _estatisticas_dimensoes(ambiente: dict[str, Any], enviadas: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Índices de importância das dimensões atribuídos por cada julgador (duas etapas)."""
+    if ambiente.get("modo_comparacao") != "duas_etapas":
+        return None
+    nomes = list(_grupos_comparacao(ambiente.get("criterios") or []))
+    julgamentos = []
+    for resposta in enviadas:
+        etapa = (resposta.get("estatisticas") or {}).get("julgamento_dimensoes") or {}
+        if etapa.get("matriz") and etapa.get("resultado"):
+            julgamentos.append({
+                "id": str(resposta["id"]), "nome_completo": resposta["nome_completo"], "email": resposta["email"],
+                "matriz_comparacao": etapa["matriz"], "razao_consistencia": float(etapa["resultado"]["CR"]),
+            })
+    vazio = {"individuais": [], "por_criterio": [], "por_par": []}
+    estatisticas = _estatisticas_respostas(julgamentos, nomes) if julgamentos and len(nomes) > 1 else vazio
+    return {"dimensoes": nomes, "respostas": julgamentos, "estatisticas": estatisticas}
 
 
 def obter_espaco_analitico(ambiente_id: str, *, base_url: str = "", gestao: bool = False) -> dict[str, Any]:
@@ -1894,11 +2084,111 @@ def obter_espaco_analitico(ambiente_id: str, *, base_url: str = "", gestao: bool
         "respostas": respostas_exibidas,
         "estatisticas": estatisticas,
         "recortes": grupos,
+        "dimensoes": _estatisticas_dimensoes(ambiente, enviados),
         "analises": [a.model_dump() for a in listar_analises(ambiente_id)],
         "fontes_pesos_dimensoes": repo.list_fontes_pesos_dimensoes(ambiente["matriz_id"])
         if gestao and ambiente.get("modo_comparacao") == "por_grupo" and ambiente.get("matriz_id") else [],
         "analise_homologada_id": str(ambiente["analise_homologada_id"]) if ambiente.get("analise_homologada_id") else None,
     }
+
+
+def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, Any], respostas: list[dict[str, Any]]) -> dict[str, Any]:
+    dados = analise.get("estatisticas_analise") or {}
+    medida = dados.get("medida_tendencia_central")
+    if analise.get("metodo_agregacao") != METODO_PRIORIDADES_INDIVIDUAIS or not medida or not dados.get("pesos_dimensoes"):
+        raise DemandaValidationError(
+            "O relatório está disponível para o ranking coletivo calculado por medida de tendência central.", field="analise_id")
+    criterios = dados.get("criterios_atribuidos") or ambiente.get("criterios") or []
+    nomes = _criterio_nomes(criterios)
+    grupos = _grupos_comparacao(criterios)
+    dimensoes = list(grupos)
+    matrizes_dimensoes = [r["estatisticas"]["julgamento_dimensoes"]["matriz"] for r in respostas]
+    matriz_dimensoes = agregar_matrizes(matrizes_dimensoes, medida)
+    resultado_dimensoes = _pesos_da_matriz(matriz_dimensoes)
+    pesos_dimensoes = dict(zip(dimensoes, resultado_dimensoes["weights"], strict=True))
+    pares_dimensoes = [{
+        "rotulo": f"{dimensoes[i]} × {dimensoes[j]}", "central": matriz_dimensoes[i][j],
+        "notas": [float(m[i][j]) for m in matrizes_dimensoes],
+    } for i in range(len(dimensoes)) for j in range(i + 1, len(dimensoes))]
+    bruto = [1.0] * len(criterios)
+    grupos_relatorio = []
+    consistencia = [{"rotulo": "Dimensões", "rc": float(resultado_dimensoes["CR"])}]
+    for dimensao, indices in grupos.items():
+        sub = [_submatriz(r["matriz_comparacao"], indices) for r in respostas]
+        agregada = agregar_matrizes(sub, medida)
+        resultado = _pesos_da_matriz(agregada)
+        for i, peso in zip(indices, resultado["weights"], strict=True):
+            bruto[i] = peso
+        grupos_relatorio.append({
+            "dimensao": dimensao, "criterios": [nomes[i] for i in indices], "matriz": agregada,
+            "pesos": resultado["weights"], "resultado": resultado,
+            "pares": [{
+                "rotulo": f"{nomes[indices[a]]} × {nomes[indices[b]]}", "central": agregada[a][b],
+                "notas": [float(m[a][b]) for m in sub],
+            } for a in range(len(indices)) for b in range(a + 1, len(indices))],
+        })
+        if len(indices) > 1:
+            consistencia.append({"rotulo": f"Critérios da dimensão {dimensao}", "rc": float(resultado["CR"])})
+    finais = _pesos_da_analise(analise)
+    faixas = dados.get("faixas_pesos_individuais") or [{"minimo": None, "maximo": None}] * len(criterios)
+    ordem = dados.get("ordem_ranking") or sorted(range(len(criterios)), key=lambda i: -finais[i])
+    por_criterio = []
+    for posicao, i in enumerate(ordem, 1):
+        dimensao = _dimensao(criterios[i])
+        por_criterio.append({
+            "posicao": posicao, "codigo": f"CT{i + 1}", "criterio": nomes[i], "dimensao": dimensao, "bruto": bruto[i],
+            "peso_dimensao": pesos_dimensoes[dimensao], "ponderado": pesos_dimensoes[dimensao] * bruto[i],
+            "final": finais[i], "minimo": faixas[i]["minimo"], "maximo": faixas[i]["maximo"],
+        })
+    return {
+        "parcial": bool(dados.get("parcial")), "respostas_recebidas": dados.get("respostas_recebidas", len(respostas)),
+        "convidados": dados.get("convidados", _participantes_do_julgamento(ambiente)),
+        "calculado_em": dados.get("calculado_em") or _iso(analise.get("criado_em")),
+        "emitido_em": datetime.now(timezone.utc).isoformat(), "medida": medida,
+        "base_pesos": dados.get("base_pesos", "ponderados"), "rc_maximo": 0.10,
+        "ambiente_nome": ambiente.get("nome") or "", "ambiente_codigo": ambiente.get("codigo") or "",
+        "analise_nome": analise["nome"], "analise_codigo": analise["codigo"],
+        "julgadores": [{
+            "nome": r["nome_completo"], "email": r["email"],
+            "rc_dimensoes": float(_pesos_da_matriz(r["estatisticas"]["julgamento_dimensoes"]["matriz"])["CR"]),
+        } for r in respostas],
+        "dimensoes": dimensoes, "matriz_dimensoes": matriz_dimensoes, "pesos_dimensoes": resultado_dimensoes["weights"],
+        "resultado_dimensoes": resultado_dimensoes, "pares_dimensoes": pares_dimensoes,
+        "grupos": grupos_relatorio, "consistencia": consistencia, "criterios": por_criterio,
+    }
+
+
+def relatorio_pdf_analise(analise_id: str) -> tuple[str, bytes]:
+    """PDF completo do ranking coletivo (parcial ou não), refeito a partir das respostas incluídas na análise."""
+    from api.nome_arquivo import nome_arquivo
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+
+    analise = analise_repo.get_by_id(analise_id)
+    if not analise:
+        raise DemandaValidationError("Análise não encontrada.", field="analise_id")
+    ambiente = repo.get_ambiente_by_id(str(analise["ambiente_id"]))
+    if not ambiente:
+        raise DemandaValidationError("Julgamento da análise não encontrado.", field="ambiente_id")
+    incluidas = {str(ident) for ident in analise_repo.list_resposta_ids(analise_id)}
+    respostas = [r for r in repo.list_respostas(str(ambiente["id"])) if str(r["id"]) in incluidas]
+    if not respostas or len(respostas) != len(incluidas):
+        raise DemandaValidationError("As respostas incluídas na análise não estão mais disponíveis.", field="analise_id")
+    dados = _dados_relatorio_pesos_globais(analise, ambiente, respostas)
+    produto = "relatorio_parcial_pesos_globais" if dados["parcial"] else "relatorio_pesos_globais"
+    return nome_arquivo(ambiente.get("nome"), produto, "pdf", referencia=analise.get("nome")), relatorio.documento(dados)
+
+
+def excluir_analises(ambiente_id: str, ids: list[str]) -> list[str]:
+    """Exclui cálculos (análises) do julgamento; as respostas dos colaboradores são sempre preservadas."""
+    ids = list(dict.fromkeys(str(i) for i in ids))
+    if not ids:
+        raise DemandaValidationError("Informe ao menos uma análise para excluir.", field="ids")
+    resultado = analise_repo.excluir_calculos(ambiente_id, ids)
+    if resultado["ausentes"]:
+        raise DemandaValidationError("Há análises que não pertencem a este julgamento. Nada foi excluído.", field="ids")
+    if resultado["homologadas"]:
+        raise HomologadaError("Uma análise homologada não pode ser excluída. Homologue outra análise antes de excluí-la.")
+    return resultado["excluidos"]
 
 
 def homologar_analise(analise_id: str, usuario_id: str | None = None, *, base_url: str = "") -> AnaliseColaborativaResponseSchema:
@@ -1912,6 +2202,8 @@ def homologar_analise(analise_id: str, usuario_id: str | None = None, *, base_ur
         raise DemandaValidationError("Julgamento da análise não encontrado.", field="ambiente_id")
     _exigir_criterios_julgamento(ambiente)
     criterios_analise = (analise.get("estatisticas_analise") or {}).get("criterios_atribuidos", ambiente.get("criterios") or [])
+    if (analise.get("estatisticas_analise") or {}).get("parcial"):
+        raise DemandaValidationError("Esta análise é parcial (calculada com as respostas recebidas até o momento) e não pode ser homologada.", field="analise_id")
     if criterios_analise != (ambiente.get("criterios") or []):
         raise DemandaValidationError("Esta análise contém apenas um recorte de dimensões e não pode substituir os pesos da matriz inteira.", field="analise_id")
     if superficie_ahp.superficie_id(ambiente):
@@ -1927,7 +2219,7 @@ def homologar_analise(analise_id: str, usuario_id: str | None = None, *, base_ur
     dados_hierarquizacao = None
     if ambiente.get("hierarquizacao_id") and ambiente.get("modo_comparacao") != "dimensoes" and not superficie_ahp.superficie_id(ambiente):
         criterios = ambiente.get("criterios") or []
-        pesos = analise["pesos_consolidados"]
+        pesos = _pesos_da_analise(analise)
         dados_hierarquizacao = {"comparacao_colaborativa": {
             "analise_homologada_id": analise_id,
             "ambiente_id": str(ambiente["id"]),
@@ -1938,6 +2230,10 @@ def homologar_analise(analise_id: str, usuario_id: str | None = None, *, base_ur
             "matriz_comparacao": analise["matriz_consolidada"],
             "pesos": {"criteria": _criterio_nomes(criterios), "weights": pesos},
         }}
+    if not analise.get("pesos_criterios"):
+        dados = analise.get("estatisticas_analise") or {}
+        criterios = dados.get("criterios_atribuidos") or ambiente.get("criterios") or []
+        analise_repo.garantir_pesos(analise_id, _linhas_pesos_criterios(criterios, [float(p) for p in analise["pesos_consolidados"]], dados))
     agora = datetime.now(timezone.utc)
     repo.atualizar_consolidacao(str(analise["ambiente_id"]), {
         "matriz_consolidada": analise["matriz_consolidada"], "pesos_consolidados": analise["pesos_consolidados"],
@@ -1952,9 +2248,9 @@ def homologar_analise(analise_id: str, usuario_id: str | None = None, *, base_ur
 
 
 def consolidar_ambiente(
-    ambiente_id: str, *, base_url: str = ""
+    ambiente_id: str, *, base_url: str = "", metodo: str = "aritmetica"
 ) -> AmbienteColaborativoResponseSchema:
-    """Consolida as respostas consistentes por média geométrica e grava o resultado."""
+    """Consolida as respostas consistentes pela medida de tendência central escolhida e grava o resultado."""
     amb = repo.get_ambiente_by_id(ambiente_id)
     if not amb:
         raise DemandaValidationError("Ambiente não encontrado.", field="ambiente_id")
@@ -1981,7 +2277,7 @@ def consolidar_ambiente(
     if superficie_vinculada:
         for matriz in matrizes:
             _validar_matriz_pareada(matriz, len(amb.get("criterios") or []))
-    consolidada = media_geometrica_matrizes(matrizes)
+    consolidada = agregar_matrizes(matrizes, metodo)
     resultado = ahp_engine.analyze_matrix(consolidada)
     rc = float(resultado["CR"])
     if superficie_vinculada and (not math.isfinite(rc) or rc > 0.10):

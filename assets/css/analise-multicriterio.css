@@ -73,7 +73,6 @@
 
 /* Celulas dos indices: cor = afastamento da media geometrica do par. */
 .ami-stats-table__valor{font-variant-numeric:tabular-nums}
-.ami-stats-table__valor.is-forte{color:#fff;font-weight:700}
 .ami-table-note__escala{display:inline-flex;gap:.25rem;align-items:center}
 .ami-table-note__escala i{width:.85rem;height:.6rem;border-radius:2px;background:rgba(17,101,147,.05)}
 .ami-table-note__escala i:nth-child(2){background:rgba(17,101,147,.3)}

@@ -92,6 +92,7 @@ def test_homologacao_grava_vinculo_e_snapshot_juntos(monkeypatch):
     analysis={'id':'an1','ambiente_id':'j1','consistente':True,'matriz_consolidada':[[1,3],[1/3,1]],'pesos_consolidados':[.75,.25], 'lambda_max':2,'indice_consistencia':0,'indice_aleatorio':0,'razao_consistencia':0}
     environment={'id':'j1','hierarquizacao_id':HID,'criterios':[{'criterio':'C1', 'Etapa':'3'},{'criterio':'C2', 'Etapa':'3'}]}
     monkeypatch.setattr(service.analise_repo,'get_by_id',lambda _id:dict(analysis))
+    monkeypatch.setattr(service.analise_repo,'garantir_pesos',lambda *_:None)
     monkeypatch.setattr(service.analise_repo,'list_resposta_ids',lambda _id:RIDS)
     monkeypatch.setattr(service.repo,'get_ambiente_by_id',lambda _id:environment)
     monkeypatch.setattr(service,'_carregar_hierarquizacao',lambda _id:{'id':HID})

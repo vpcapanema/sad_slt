@@ -9,6 +9,14 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def pesos_homologados_sem_tabela(monkeypatch):
+    """Testes unitarios usam o fallback do JSONB; a leitura de analise_peso e coberta a parte."""
+    from api.repositories import comparacao_colaborativa_analise_repository as analises
+    monkeypatch.setattr(analises, "pesos_vetor_do_ambiente", lambda *_a, **_k: [])
+    monkeypatch.setattr(analises, "pesos_vetor_da_analise", lambda *_a, **_k: [])
+
+
+@pytest.fixture(autouse=True)
 def nomes_storage_sinteticos(monkeypatch):
     from api.services import nomes_storage, saidas_storage, republicacao_storage
     reservas = {}

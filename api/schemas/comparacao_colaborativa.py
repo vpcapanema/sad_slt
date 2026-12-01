@@ -258,7 +258,13 @@ class AnaliseColaborativaCreateSchema(BaseModel):
     dimensao: str | None = None
     rc_maximo: float = Field(0.10, gt=0, le=1)
     excluir_inconsistentes: bool = True
-    metodo_agregacao: Literal["geometrica", "aritmetica", "mediana", "moda"] = "geometrica"
+    metodo_agregacao: Literal["geometrica", "aritmetica", "mediana", "moda"] = "aritmetica"
+    base_pesos: Literal["ponderados", "brutos"] = "ponderados"
+    parcial: bool = False
+
+
+class ExclusaoAnalisesSchema(BaseModel):
+    ids: list[UUID] = Field(..., min_length=1, max_length=50)
 
 
 class PesosGlobaisCreateSchema(BaseModel):
@@ -266,6 +272,21 @@ class PesosGlobaisCreateSchema(BaseModel):
     analises_locais: dict[str, UUID]
     percentuais_dimensoes: dict[str, FiniteFloat] | None = None
     analise_dimensoes_id: UUID | None = None
+    base_pesos: Literal["ponderados", "brutos"] = "ponderados"
+    parcial: bool = False
+
+
+class PesoCriterioSchema(BaseModel):
+    criterio_indice: int
+    ranking: int
+    codigo: str
+    criterio: str
+    dimensao: str = ""
+    peso_dimensao: float | None = None
+    peso_local: float | None = None
+    peso_global: float
+    peso_global_minimo: float | None = None
+    peso_global_maximo: float | None = None
 
 
 class AnaliseColaborativaResponseSchema(BaseModel):
@@ -291,3 +312,10 @@ class AnaliseColaborativaResponseSchema(BaseModel):
     criadoEm: str
     atualizadoEm: str
     homologadoEm: str | None = None
+    parcial:  bool = False
+    base_pesos:  str | None = None
+    medida_tendencia_central:  str | None = None
+    respostas_recebidas:  int | None = None
+    convidados:  int | None = None
+    calculado_em:  str | None = None
+    pesos_criterios:  list[PesoCriterioSchema] = Field(default_factory=list)
