@@ -1,4 +1,9 @@
 /* Final scope for analytical panels: the same scale as Julgamentos Realizados. */
+.sicard-standard-page.ami-page .ami-main :is(.ahp-section-label, .ahp-subsection-title, .ami-eyebrow,
+  .ahp-metric-card__label, .ami-metric-card__label, .ami-metric-help h4, .ami-pane-title,
+  .admin-table th, .ami-matrix tbody td.ami-stats-table__name) {
+  text-transform: none; letter-spacing: normal;
+}
 .sicard-standard-page.ami-page #ami-analysis-workspace .ami-analysis-config {
   min-width: 0; margin: 0 0 8px; padding: 1rem;
   border: 1px solid var(--pli-border); border-radius: 8px; background: #fff;
@@ -227,7 +232,7 @@
 
 /* Secao "Pesos globais dos criterios": mesma apresentacao da "Simulacao de Pesos Globais"
    (apenas CSS; elementos, textos e scripts inalterados). Grade de 4/8/16px, cartoes brancos,
-   introducao em destaque, tabela em largura total com a rosca empilhada abaixo e cartao tonalizado da rosca. */
+   introducao em destaque, tabela em largura total e cartao tonalizado da rosca. */
 .sicard-standard-page.ami-page :is(#ami-global-weights, #ami-global-results-section) .ami-section-intro {
   margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--pli-border); border-left: 4px solid var(--pli-blue);
   border-radius: 8px; background: #fff; color: var(--pli-text); font: 400 .8125rem/1.6 Roboto, Arial, sans-serif;
@@ -291,4 +296,44 @@
   .sicard-standard-page.ami-page :is(#ami-global-weights, #ami-global-results-section) .ami-analysis-config,
   .sicard-standard-page.ami-page #ami-global-results #ami-global-result-detail { padding: 8px; }
   .sicard-standard-page.ami-page :is(#ami-global-weights, #ami-global-results-section) .ahp-collab-grid2 { grid-template-columns: minmax(0, 1fr); }
+}
+.sicard-standard-page.ami-page #ami-linked-analysis-fields .ami-result-selectors {
+  grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type {
+  display: flex; height: 34px; box-sizing: border-box; padding: 2px; gap: 4px;
+  border: 1px solid var(--pli-border); border-radius: 999px; background: #fff;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type label {
+  position: relative; flex: 1; min-width: 0; margin: 0;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type span {
+  display: grid; place-items: center; height: 100%; border-radius: 999px;
+  color: var(--pli-deep); font: 400 .74rem/1.4 Roboto, Arial, sans-serif;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type input:checked + span {
+  background: var(--pli-blue); color: #fff; font-weight: 700;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type input:focus-visible + span {
+  outline: 2px solid var(--pli-blue); outline-offset: 2px;
+}
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type input:disabled { cursor: not-allowed; }
+.sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type input:disabled + span { opacity: .5; }
+.sicard-standard-page.ami-page #ami-global-results-section .ami-global-resultado { margin-top: 0; }
+.sicard-standard-page.ami-page #ami-global-results-section .ami-analysis-split > .ami-analysis-chart { grid-row: 1; }
+.sicard-standard-page.ami-page #ami-global-results-section .ami-analysis-split > .ami-report-table { grid-row: 2; }
+.sicard-standard-page.ami-page #ami-global-results-section .ami-weights-chart .ami-donut-chart {
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+}
+.sicard-standard-page.ami-page #ami-global-results-section .ami-weights-chart .ami-donut-chart__plot {
+  width: min(100%, 10rem);
+}
+@media (max-width: 900px) {
+  .sicard-standard-page.ami-page #ami-linked-analysis-fields .ami-result-selectors { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .sicard-standard-page.ami-page #ami-global-results-section .ami-weights-chart .ami-donut-chart { grid-template-columns: minmax(0, 1fr); }
 }

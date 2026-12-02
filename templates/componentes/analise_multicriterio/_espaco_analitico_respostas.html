@@ -4,6 +4,16 @@
   <div class="ami-analysis-chart ami-weights-chart"{% if principal %} id="ami-analysis-criteria-chart"{% elif grafico_id %} id="{{ grafico_id }}"{% endif %}></div>
 </div>
 {% endmacro %}
+{% macro tipo_calculo(prefixo) %}
+<div class="c-form-group">
+  <span id="{{ prefixo }}-tipo-label">Tipo de cálculo</span>
+  <div class="ami-calculation-type" role="radiogroup" aria-labelledby="{{ prefixo }}-tipo-label" aria-describedby="{{ prefixo }}-tipo-hint">
+    <label><input id="{{ prefixo }}-final" name="{{ prefixo }}-tipo" type="radio" value="final" required><span>Final</span></label>
+    <label><input id="{{ prefixo }}-parcial" name="{{ prefixo }}-tipo" type="radio" value="parcial" required><span>Parcial</span></label>
+  </div>
+  <small class="form-help" id="{{ prefixo }}-tipo-hint">Escolha Final ou Parcial para executar o cálculo.</small>
+</div>
+{% endmacro %}
 <section class="card ahp-step-section is-hidden" id="ami-analysis-workspace">
   <div class="ahp-section-label">{% if indicacao_processos %}<i class="fas fa-chart-line" aria-hidden="true"></i>{% else %}<span class="ahp-section-index-icon">2</span>{% endif %}<span>Espaço analítico do julgamento</span></div>
   <div class="ahp-section-body">
@@ -15,7 +25,17 @@
 
     <section class="ahp-subcard"><div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '1' if indicacao_processos else '2.1' }}</span><span>Julgadores</span></div>
       <p class="ami-section-intro">Consulte os colaboradores e a situação de cada resposta. A tabela reúne os registros de início e envio e, quando calculada, a razão de consistência individual.</p>
-      <div class="ahp-section-body"><div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--julgadores"><thead><tr><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC individual</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-analysis-judges"></tbody></table></div></div>
+      {% if tabela_colaborativa_respostas %}
+      <fieldset class="ami-analysis-config" id="ami-exogenous-fields">
+        <legend>Observações de outros julgamentos</legend>
+        <label class="ami-analysis-checkbox"><input type="checkbox" id="ami-exogenous-enabled"> Incluir julgadores exógenos</label>
+        <label class="c-form-group" for="ami-exogenous-source">Julgamento de origem
+          <select class="c-form-control" id="ami-exogenous-source" disabled aria-describedby="ami-exogenous-feedback"><option value="">Selecione um julgamento</option></select>
+        </label>
+        <p class="form-help" id="ami-exogenous-feedback" role="status" aria-live="polite">A inclusão exige correspondência de 100% das dimensões e/ou dos critérios e confirmação. JE identifica julgador exógeno; somente os escopos compatíveis entram no cálculo e no PDF.</p>
+      </fieldset>
+      {% endif %}
+      <div class="ahp-section-body"><div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--julgadores"><thead><tr><th>Código</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC individual</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-analysis-judges"></tbody></table></div></div>
     </section>
     <p class="ami-fio-elo"><span>Cada julgador que respondeu atribuiu, par a par, os índices de importância abaixo.</span></p>
 
@@ -87,7 +107,7 @@
     </section>
     <p class="ami-fio-elo"><span>Os pesos são calculados a partir da matriz. A consistência é avaliada para a homologação do resultado.</span></p>
 
-    <section class="ahp-subcard" id="ami-analysis-weights-section"><div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '4' if indicacao_processos else '2.4' }}</span>    <span>Simulação de Pesos Globais</span></div>
+    <section class="ahp-subcard" id="ami-analysis-weights-section"><div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '4' if indicacao_processos else '2.4' }}</span>    <span>Simulação de pesos globais</span></div>
           <p class="ami-section-intro">Os pesos passam por duas escalas de comparação. <strong>Peso bruto:</strong> o universo é a própria dimensão; os critérios são comparados apenas entre si, dentro da mesma dimensão, e os pesos somam 1 em cada dimensão (um critério único numa dimensão tem peso bruto 1). <strong>Peso ponderado:</strong> ao multiplicar o peso bruto do critério pelo <strong>peso da dimensão</strong> (fator de correção), o universo passa a ser o conjunto de todos os critérios de todas as dimensões, e os pesos ponderados somam 1 na matriz inteira. O foco da simulação é sempre o peso do critério.</p>
           <h4 class="ami-subsubtitulo" id="ami-dim-weights-title" hidden>Pesos das dimensões</h4>
           <p class="ami-subsection-hint" id="ami-dim-weights-hint" hidden></p>
@@ -111,7 +131,7 @@
           <label class="ami-analysis-checkbox"><input id="ami-analysis-exclude-inconsistent" type="checkbox" checked> Excluir respostas inconsistentes</label>
           <p class="form-help">Medida de tendência central dos índices em uso: <strong id="ami-analysis-consolidation-measure"></strong></p>
         </fieldset>
-        <div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--respostas"><thead><tr><th>Incluir</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-analysis-responses"></tbody></table></div>
+        <div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--respostas"><thead><tr><th>Incluir</th><th>Código</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-analysis-responses"></tbody></table></div>
         <div class="ahp-form-actions"><button type="button" class="btn btn-primary" id="ami-analysis-calculate"><i class="fas fa-calculator"></i> Calcular e salvar análise</button></div><p id="ami-analysis-feedback" class="ami-feedback" role="status"></p>
       </div>
     </section>
@@ -123,7 +143,7 @@
       <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '5' if indicacao_processos else '2.5' }}</span><span id="ami-global-title">Consolidação das respostas</span></div>
       <div class="ahp-section-body">
         <p class="ami-section-intro" id="ami-global-group-intro" hidden>Combine os pesos locais de cada grupo (peso do critério) com os pesos das dimensões (peso da dimensão) para obter pesos globais, comparáveis para toda a matriz. Os pesos das dimensões podem ser definidos manualmente ou obtidos de um julgamento AHP homologado da mesma matriz. O peso global é o peso do critério multiplicado pelo peso da dimensão.</p>
-        <p class="ami-section-intro" id="ami-global-linked-intro" hidden>Calcule o ranking coletivo com as respostas que têm as duas etapas validadas. O SICARD agrega os índices das dimensões e os de cada dimensão pela medida de tendência central selecionada, obtém o peso da dimensão e o peso do critério e combina os dois em pesos globais. Escolha os julgadores e, se desejar, marque o cálculo parcial, que considera somente as respostas recebidas até o momento; o resultado parcial não pode ser homologado.</p>
+        <p class="ami-section-intro" id="ami-global-linked-intro" hidden>Calcule o ranking coletivo com as observações disponíveis em cada etapa. O SICARD agrega separadamente os índices das dimensões e dos critérios pela medida selecionada e combina os pesos locais e das dimensões em pesos globais. Julgadores exógenos participam somente dos escopos compatíveis, sem imputação de valores ausentes. O cálculo parcial não pode ser homologado.</p>
         <form id="ami-global-form">
           <fieldset class="ami-analysis-config" id="ami-global-fields">
             <legend>Composição dos pesos globais</legend>
@@ -147,7 +167,7 @@
                 </select>
                 <small class="form-help" id="ami-global-base-hint">Define qual peso é gravado como peso final. Os ponderados são o padrão e somam 100% na matriz inteira. Os brutos desconsideram o peso da dimensão.</small>
               </label>
-              <label class="ami-analysis-checkbox"><input id="ami-global-parcial" type="checkbox"> Calcular parcial, apenas com as respostas recebidas até o momento</label>
+              {{ tipo_calculo('ami-global') }}
             </div>
             <div id="ami-global-dimensions"></div>
             <p class="form-help" id="ami-global-total" role="status"></p>
@@ -162,7 +182,7 @@
           <fieldset class="ami-analysis-config" id="ami-linked-analysis-fields">
             <legend>Resultado coletivo</legend>
             <label class="c-form-group">Nome da análise<input class="c-form-control" id="ami-linked-analysis-name" value="Ranking coletivo dos critérios" maxlength="200" required></label>
-            <div class="ahp-collab-grid2">
+            <div class="ahp-collab-grid2 ami-result-selectors">
               <label class="c-form-group">Base dos pesos gravados
                 <select id="ami-linked-base" class="c-form-control">
                   <option value="ponderados">Pesos ponderados (peso do critério × peso da dimensão)</option>
@@ -172,13 +192,13 @@
               </label>
               <label class="c-form-group">Medida de tendência central
                 <select id="ami-linked-measure" class="c-form-control"></select>
-                <small class="form-help">Agrega os índices das dimensões e os de cada dimensão. É a mesma medida escolhida em &ldquo;Medidas de tendência central dos índices&rdquo;.</small>
+                <small class="form-help">Agrega os índices das dimensões e dos critérios. É a mesma medida escolhida em &ldquo;Medidas de tendência central dos índices&rdquo;.</small>
               </label>
+              {{ tipo_calculo('ami-linked') }}
             </div>
-            <label class="ami-analysis-checkbox"><input id="ami-linked-parcial" type="checkbox"> Calcular parcial — apenas respostas recebidas até o momento</label>
-            <p class="form-help">O cálculo parcial não pode ser homologado e gera o relatório PDF completo, com as notas de cada julgador, as matrizes, o peso da dimensão, o peso do critério (local), o peso global e a consistência.</p>
-            <p class="form-help">Escolha os julgadores que entram no cálculo. Por padrão, entram todas as respostas com as duas etapas validadas.</p>
-            <div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--respostas" data-table-title="Tabela da seleção dos julgadores"><thead><tr><th>Incluir</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-global-responses"></tbody></table></div>
+            <p class="form-help">Final: disponível após o prazo de preenchimento, mesmo com participantes sem resposta. Parcial: considera as respostas recebidas até o momento do cálculo e não pode ser homologado. O relatório PDF apresenta os índices consolidados, os pesos resultantes e a consistência, sem detalhar as notas individuais por par.</p>
+            <p class="form-help">Escolha os julgadores que entram no cálculo. Devem existir observações de dimensões e critérios no conjunto selecionado; um julgador exógeno pode contribuir em apenas uma etapa.</p>
+            <div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--respostas" data-table-title="Tabela da seleção dos julgadores"><thead><tr><th>Incluir</th><th>Código</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-global-responses"></tbody></table></div>
             <div class="ahp-form-actions">
               <button class="btn btn-primary" type="submit">Calcular e salvar pesos globais</button>
             </div>
@@ -188,7 +208,7 @@
       </div>
     </section>
     <section class="ahp-subcard" id="ami-global-results-section" aria-labelledby="ami-global-results-title" hidden>
-      <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '6' if indicacao_processos else '2.6' }}</span><span id="ami-global-results-title">Pesos globais - Resultados</span></div>
+      <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '6' if indicacao_processos else '2.6' }}</span><span id="ami-global-results-title">Pesos globais — resultados</span></div>
       <div class="ahp-section-body">
         <div id="ami-global-results"></div>
       </div>

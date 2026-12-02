@@ -47,6 +47,7 @@ from api.schemas.comparacao_colaborativa import (
 )
 from api.services import ahp_engine, contexto_julgamento_ahp, superficie_ahp, matrizes_criterios, mensagens_ahp
 from api.services import associacao_dimensoes_ahp
+from api.services import julgadores_exogenos
 
 logger = logging.getLogger(__name__)
 
@@ -428,6 +429,7 @@ def _estatisticas_recorte(ambiente: dict[str, Any], email: str, estatisticas: di
     recebidas.pop("modo_comparacao", None)
     recebidas.pop("julgamento_dimensoes", None)
     recebidas.pop("pesos_globais_individuais", None)
+    recebidas.pop("exogeno", None)
     if ambiente.get("modo_comparacao") in {"por_grupo", "duas_etapas"}:
         recebidas["modo_comparacao"] = ambiente["modo_comparacao"]
     return {**recebidas, "criterios_atribuidos": criterios,
@@ -452,6 +454,8 @@ def _recorte_analise(ambiente: dict[str, Any], respostas: list[dict[str, Any]]) 
 def _respostas_da_dimensao(ambiente: dict[str, Any], respostas: list[dict[str, Any]], dimensao: str) -> list[dict[str, Any]]:
     projetadas = []
     for resposta in respostas:
+        if "criterios" not in julgadores_exogenos.escopos(resposta):
+            continue
         criterios = _criterios_resposta(ambiente, resposta)
         indices = _grupos_comparacao(criterios).get(dimensao, [])
         if not indices:
@@ -537,7 +541,7 @@ def _ambiente_to_response(row: dict[str, Any], *, base_url: str = "", gestao: bo
         convites=[_convite_para_gestao(c, row) for c in convites] if gestao else [],
         lista_colaboradores=[_convite_para_gestao(c, row) for c in lista_colaboradores],
         valido_ate=_iso(row.get("valido_ate")) or "",
-        status=row["status"],
+        status="encerrada" if row["status"] == "ativa" and _prazo_encerrado(row) else row["status"],
         url_publica=url if gestao else "",
         criadoEm=_iso(row.get("criado_em")) or "",
         atualizadoEm=_iso(row.get("atualizado_em")) or "",
@@ -943,6 +947,8 @@ def atualizar_ambiente(
         respostas = repo.list_respostas(ambiente_id)
         proposto = {**atual, "convites": convites}
         for resposta in respostas:
+            if (resposta.get("estatisticas") or {}).get("exogeno"):
+                continue
             email = resposta["email"].strip().lower()
             if email not in {c["email"] for c in convites} or _criterios_convidado(proposto, email) != _criterios_resposta(atual, resposta):
                 raise DemandaValidationError(
@@ -1116,7 +1122,7 @@ def obter_ambiente_publico(
         valido_ate = valido_ate.replace(tzinfo=timezone.utc)
 
     status = row["status"]
-    if status == "ativa" and valido_ate and valido_ate < datetime.now(timezone.utc):
+    if status == "ativa" and _prazo_encerrado(row):
         status = "encerrada"
 
     if row.get("matriz_id"):
@@ -1176,13 +1182,11 @@ def _validar_ambiente_ativo(row: dict[str, Any]) -> None:
         raise DemandaValidationError(
             "Este ambiente de preenchimento não está mais ativo.", field="status"
         )
-    valido_ate = row.get("valido_ate")
-    if isinstance(valido_ate, datetime):
-        limite = valido_ate if valido_ate.tzinfo else valido_ate.replace(tzinfo=timezone.utc)
-        if limite < datetime.now(timezone.utc):
-            raise DemandaValidationError(
-                "O prazo para preenchimento encerrou.", field="valido_ate"
-            )
+    if _prazo_encerrado(row):
+        raise DemandaValidationError(
+            "O prazo de preenchimento foi encerrado. Não é mais possível iniciar, salvar ou enviar respostas.",
+            field="valido_ate",
+        )
     _exigir_criterios_julgamento(row)
 
 
@@ -1288,7 +1292,10 @@ def iniciar_resposta(token: str, payload: RespostaColaborativaInicioSchema, *, s
         "enviado_em": None,
     })
     if not inserted:
+        _validar_ambiente_ativo(ambiente)
         inserted = repo.get_resposta_by_ambiente_email(str(ambiente["id"]), email)
+    if not inserted:
+        raise DemandaValidationError("Não foi possível iniciar a resposta. Recarregue o formulário.", field="resposta")
     return _resposta_to_response(inserted)
 
 
@@ -1300,6 +1307,9 @@ def _gravar_rascunho_versionado(resposta, dados, versao):
         str(resposta["id"]), dados, versao=versao, liberar_vaga=liberar_vaga,
     )
     if not updated:
+        ambiente = repo.get_ambiente_by_id(str(resposta["ambiente_id"]))
+        if ambiente:
+            _validar_ambiente_ativo(ambiente)
         raise DemandaValidationError("O rascunho foi atualizado ou já enviado. Recarregue o formulário.", field="versao")
     return _resposta_to_response(updated)
 
@@ -1396,6 +1406,9 @@ def salvar_progresso_resposta(token: str, payload: RespostaColaborativaProgresso
     if payload.versao is not None:
         return _gravar_rascunho_versionado(resposta, dados, payload.versao)
     updated = repo.update_resposta_progresso(str(resposta["id"]), dados)
+    if not updated:
+        _validar_ambiente_ativo(ambiente)
+        raise DemandaValidationError("O rascunho foi atualizado ou já enviado. Recarregue o formulário.", field="versao")
     return _resposta_to_response(updated)
 
 
@@ -1481,6 +1494,7 @@ def registrar_resposta(token: str, payload: RespostaColaborativaCreateSchema, *,
         return _resposta_sem_dimensoes_associadas(resposta) if vinculo else resposta
     inserted = repo.update_resposta_progresso(str(existente["id"]), dados_resposta) if existente else repo.insert_resposta(dados_resposta)
     if not inserted:
+        _validar_ambiente_ativo(ambiente)
         raise DemandaValidationError(
             "Já existe uma resposta registrada para este e-mail.", field="email"
         )
@@ -1764,6 +1778,7 @@ def criar_analise(ambiente_id: str, payload: AnaliseColaborativaCreateSchema, us
     estatisticas["total_respostas"] = len(respostas)
     estatisticas["criterios_atribuidos"] = criterios_recorte
     estatisticas["criterios_com_pesos"] = _criterios_com_pesos(criterios_recorte, resultado["weights"])
+    estatisticas["respostas_snapshot"] = json.loads(json.dumps(respostas, default=str))
     if ambiente.get("modo_comparacao") == "por_grupo":
         estatisticas["dimensao"] = payload.dimensao
     row = analise_repo.insert_with_respostas({
@@ -1828,6 +1843,15 @@ def _datahora(valor: Any) -> datetime | None:
     return valor
 
 
+def _prazo_encerrado(ambiente: dict[str, Any], *, agora: datetime | None = None) -> bool:
+    limite = _datahora(ambiente.get("valido_ate"))
+    if limite is None:
+        return False
+    if limite.tzinfo is None:
+        limite = limite.replace(tzinfo=timezone.utc)
+    return limite <= (agora if agora is not None else datetime.now(timezone.utc))
+
+
 def _gravar_analise_de_pesos(ambiente_id, nome, metodo, respostas, estatisticas, pesos, usuario_id):
     linhas = _linhas_pesos_criterios(estatisticas["criterios_atribuidos"], pesos, estatisticas)
     row = analise_repo.insert_with_respostas({
@@ -1839,7 +1863,7 @@ def _gravar_analise_de_pesos(ambiente_id, nome, metodo, respostas, estatisticas,
         "metodo_agregacao": metodo, "rc_maximo": 0.10, "excluir_inconsistentes": True,
         "matriz_consolidada": [], "pesos_consolidados": pesos,
         "lambda_max": 0, "indice_consistencia": 0, "indice_aleatorio": 0, "razao_consistencia": 0,
-        "consistente": True, "status": "calculada", "criado_por": usuario_id,
+        "consistente": estatisticas.get("consistente", True), "status": "calculada", "criado_por": usuario_id,
         "estatisticas_analise": estatisticas,
     }, [{"resposta_id": ident, "considerada_por": usuario_id} for ident in sorted(respostas)])
     row["respostas_incluidas"] = len(respostas)
@@ -1852,12 +1876,23 @@ def _participantes_do_julgamento(ambiente: dict[str, Any]) -> int:
     return len(ambiente.get("convites") or [])
 
 
-def _registro_de_parcial(ambiente: dict[str, Any], recebidas: int, parcial: bool) -> dict[str, Any]:
+def _registro_de_parcial(ambiente: dict[str, Any], recebidas: int, parcial: bool | None) -> dict[str, Any]:
     """Identifica a fotografia das respostas usada no cálculo dos pesos globais."""
+    if parcial is None:
+        raise DemandaValidationError("Escolha o tipo de cálculo: Final ou Parcial.", field="parcial")
+    agora = datetime.now(timezone.utc)
+    encerrado = _prazo_encerrado(ambiente, agora=agora)
+    if not parcial and not encerrado:
+        raise DemandaValidationError(
+            "O cálculo final só está disponível após o prazo de preenchimento. Antes disso, escolha Parcial.",
+            field="parcial",
+        )
     return {
         "parcial": parcial, "respostas_recebidas": recebidas,
         "convidados": _participantes_do_julgamento(ambiente),
-        "calculado_em": datetime.now(timezone.utc).isoformat(),
+        "calculado_em": agora.isoformat(),
+        "prazo_preenchimento": _iso(ambiente.get("valido_ate")),
+        "prazo_encerrado": encerrado,
     }
 
 
@@ -1887,6 +1922,11 @@ def _respostas_validas_duas_etapas(ambiente, respostas):
     criterios = ambiente["criterios"]
     for resposta in respostas:
         dados = resposta.get("estatisticas") or {}
+        if dados.get("exogeno"):
+            if _criterios_resposta(ambiente, resposta) != criterios or not resposta.get("consistente"):
+                raise DemandaValidationError("Há observações exógenas incompatíveis com a matriz atual ou inconsistentes.",
+                                            field="respostas")
+            continue
         pesos = dados.get("pesos_globais_individuais") or []
         if (not resposta.get("consistente") or not (dados.get("julgamento_dimensoes") or {}).get("resultado")
                 or _criterios_resposta(ambiente, resposta) != criterios or not _pesos_validos(pesos, len(criterios))):
@@ -1900,11 +1940,18 @@ def _consolidar_prioridades_individuais(ambiente, respostas, nome, usuario_id, p
         raise DemandaValidationError("Nenhuma resposta concluiu as duas etapas.", field="respostas")
     criterios = ambiente["criterios"]
     _respostas_validas_duas_etapas(ambiente, respostas)
-    individuais = [(r.get("estatisticas") or {})["pesos_globais_individuais"] for r in respostas]
+    individuais = [(r.get("estatisticas") or {})["pesos_globais_individuais"] for r in respostas
+                   if not (r.get("estatisticas") or {}).get("exogeno")]
     base_pesos = payload.base_pesos if payload else "ponderados"
     por_criterio = list(zip(*individuais, strict=True))
-    registro = _registro_de_parcial(ambiente, len(respostas), bool(payload and payload.parcial))
+    registro = _registro_de_parcial(ambiente, len(respostas), payload.parcial if payload else None)
+    if any((r.get("estatisticas") or {}).get("exogeno") for r in respostas):
+        registro["respostas_recebidas"] = sum(
+            r.get("status", "enviada") == "enviada" and not (r.get("estatisticas") or {}).get("exogeno")
+            for r in repo.list_respostas(str(ambiente["id"])))
     por_medida = bool(payload and "metodo_agregacao" in payload.model_fields_set)
+    if any((r.get("estatisticas") or {}).get("exogeno") for r in respostas):
+        por_medida = True
     if not por_medida and base_pesos == "ponderados":
         pesos = [math.fsum(valores) / len(valores) for valores in por_criterio]
         medida = None
@@ -1913,16 +1960,22 @@ def _consolidar_prioridades_individuais(ambiente, respostas, nome, usuario_id, p
         metodo = payload.metodo_agregacao if payload else "aritmetica"
         grupos = _grupos_comparacao(criterios)
         dimensoes = list(grupos)
-        for resposta in respostas:
+        respostas_dimensoes = [r for r in respostas if "dimensoes" in julgadores_exogenos.escopos(r)]
+        respostas_criterios = [r for r in respostas if "criterios" in julgadores_exogenos.escopos(r)]
+        if not respostas_dimensoes or not respostas_criterios:
+            raise DemandaValidationError(
+                "Inclua ao menos uma observação de dimensões e uma de critérios para calcular os pesos globais.",
+                field="resposta_ids")
+        for resposta in respostas_dimensoes:
             if (resposta["estatisticas"]["julgamento_dimensoes"].get("dimensoes") or dimensoes) != dimensoes:
                 raise DemandaValidationError("As dimensões da resposta não correspondem às do julgamento.", field="respostas")
         resultado_dimensoes = _pesos_da_matriz(agregar_matrizes(
-            [r["estatisticas"]["julgamento_dimensoes"]["matriz"] for r in respostas], metodo))
+            [r["estatisticas"]["julgamento_dimensoes"]["matriz"] for r in respostas_dimensoes], metodo))
         pesos_locais = [1.0] * len(criterios)
         rc_por_dimensao: dict[str, float] = {}
         for nome_dimensao, indices in grupos.items():
             resultado_local = _pesos_da_matriz(agregar_matrizes(
-                [_submatriz(r["matriz_comparacao"], indices) for r in respostas], metodo))
+                [_submatriz(r["matriz_comparacao"], indices) for r in respostas_criterios], metodo))
             rc_por_dimensao[nome_dimensao] = float(resultado_local["CR"])
             for i, peso in zip(indices, resultado_local["weights"], strict=True):
                 pesos_locais[i] = peso
@@ -1932,12 +1985,17 @@ def _consolidar_prioridades_individuais(ambiente, respostas, nome, usuario_id, p
             "pesos_dimensoes": dict(zip(dimensoes, resultado_dimensoes["weights"], strict=True)),
             "pesos_locais": pesos_locais, "rc_dimensoes": float(resultado_dimensoes["CR"]),
             "rc_por_dimensao": rc_por_dimensao,
+            "observacoes_dimensoes": len(respostas_dimensoes),
+            "observacoes_criterios": len(respostas_criterios),
+            "consistente": float(resultado_dimensoes["CR"]) < .10 and all(rc < .10 for rc in rc_por_dimensao.values()),
         }
     dados = {
         "criterios_atribuidos": criterios, "criterios_com_pesos": _criterios_com_pesos(criterios, pesos),
-        "faixas_pesos_individuais": [{"minimo": min(valores), "maximo": max(valores)} for valores in por_criterio],
+        "faixas_pesos_individuais": [{"minimo": min(valores), "maximo": max(valores)} for valores in por_criterio]
+        if individuais else [{"minimo": None, "maximo": None} for _ in criterios],
         "ordem_ranking": sorted(range(len(criterios)), key=lambda i: -pesos[i]),
         "base_pesos": base_pesos, "medida_tendencia_central": medida, **registro, **extras,
+        "respostas_snapshot": json.loads(json.dumps(respostas, default=str)),
     }
     return _gravar_analise_de_pesos(
         str(ambiente["id"]), nome.strip(), METODO_PRIORIDADES_INDIVIDUAIS,
@@ -2045,10 +2103,12 @@ def obter_espaco_analitico(ambiente_id: str, *, base_url: str = "", gestao: bool
     if not ambiente:
         raise DemandaValidationError("Julgamento não encontrado.", field="ambiente_id")
     respostas = repo.list_respostas(ambiente_id)
+    intrinsecas = [r for r in respostas if not (r.get("estatisticas") or {}).get("exogeno")]
     publico = ambiente.get("modo_participacao") == "publico"
     inscricoes = repo.list_inscricoes(ambiente_id) if publico and gestao else []
     participantes = len(inscricoes) if publico else len(ambiente.get("convites") or [])
     enviados = [r for r in respostas if r.get("status", "enviada") == "enviada"]
+    enviadas_intrinsecas = [r for r in intrinsecas if r.get("status", "enviada") == "enviada"]
     criterios = ambiente.get("criterios") or []
     por_grupo = ambiente.get("modo_comparacao") in {"por_grupo", "duas_etapas"}
     grupos: list[dict[str, Any]] = []
@@ -2079,7 +2139,7 @@ def obter_espaco_analitico(ambiente_id: str, *, base_url: str = "", gestao: bool
             resposta["dimensoes_associadas"] = True
     return {
         "ambiente": _ambiente_to_response(ambiente, base_url=base_url, gestao=gestao).model_dump(),
-        "participacao": {"convidados": participantes, "nao_iniciados": max(0, participantes-len(respostas)), "em_preenchimento": sum(r.get("status") == "em_preenchimento" for r in respostas), "enviadas": len(enviados), "consistentes": sum(bool(r.get("consistente")) for r in enviados), "inconsistentes": sum(not bool(r.get("consistente")) for r in enviados)},
+        "participacao": {"convidados": participantes, "nao_iniciados": max(0, participantes-len(intrinsecas)), "em_preenchimento": sum(r.get("status") == "em_preenchimento" for r in intrinsecas), "enviadas": len(enviadas_intrinsecas), "consistentes": sum(bool(r.get("consistente")) for r in enviadas_intrinsecas), "inconsistentes": sum(not bool(r.get("consistente")) for r in enviadas_intrinsecas)},
         "inscritos": inscricoes,
         "respostas": respostas_exibidas,
         "estatisticas": estatisticas,
@@ -2102,7 +2162,9 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
     nomes = _criterio_nomes(criterios)
     grupos = _grupos_comparacao(criterios)
     dimensoes = list(grupos)
-    matrizes_dimensoes = [r["estatisticas"]["julgamento_dimensoes"]["matriz"] for r in respostas]
+    respostas_dimensoes = [r for r in respostas if "dimensoes" in julgadores_exogenos.escopos(r)]
+    respostas_criterios = [r for r in respostas if "criterios" in julgadores_exogenos.escopos(r)]
+    matrizes_dimensoes = [r["estatisticas"]["julgamento_dimensoes"]["matriz"] for r in respostas_dimensoes]
     matriz_dimensoes = agregar_matrizes(matrizes_dimensoes, medida)
     resultado_dimensoes = _pesos_da_matriz(matriz_dimensoes)
     pesos_dimensoes = dict(zip(dimensoes, resultado_dimensoes["weights"], strict=True))
@@ -2114,7 +2176,7 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
     grupos_relatorio = []
     consistencia = [{"rotulo": "Dimensões", "rc": float(resultado_dimensoes["CR"])}]
     for dimensao, indices in grupos.items():
-        sub = [_submatriz(r["matriz_comparacao"], indices) for r in respostas]
+        sub = [_submatriz(r["matriz_comparacao"], indices) for r in respostas_criterios]
         agregada = agregar_matrizes(sub, medida)
         resultado = _pesos_da_matriz(agregada)
         for i, peso in zip(indices, resultado["weights"], strict=True):
@@ -2142,16 +2204,24 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
         })
     return {
         "parcial": bool(dados.get("parcial")), "respostas_recebidas": dados.get("respostas_recebidas", len(respostas)),
+        "prazo_preenchimento": dados.get("prazo_preenchimento"),
+        "prazo_encerrado": dados.get("prazo_encerrado", False),
         "convidados": dados.get("convidados", _participantes_do_julgamento(ambiente)),
         "calculado_em": dados.get("calculado_em") or _iso(analise.get("criado_em")),
         "emitido_em": datetime.now(timezone.utc).isoformat(), "medida": medida,
         "base_pesos": dados.get("base_pesos", "ponderados"), "rc_maximo": 0.10,
         "ambiente_nome": ambiente.get("nome") or "", "ambiente_codigo": ambiente.get("codigo") or "",
         "analise_nome": analise["nome"], "analise_codigo": analise["codigo"],
+        "respostas": respostas, "ambiente": ambiente, "modo_participacao": ambiente.get("modo_participacao"),
         "julgadores": [{
             "nome": r["nome_completo"], "email": r["email"],
-            "rc_dimensoes": float(_pesos_da_matriz(r["estatisticas"]["julgamento_dimensoes"]["matriz"])["CR"]),
-        } for r in respostas],
+            "resposta": r,
+            "codigo": (r.get("estatisticas") or {}).get("exogeno", {}).get("codigo") or f"J{i + 1}",
+            "exogeno": (r.get("estatisticas") or {}).get("exogeno"),
+            "rc_dimensoes": float(_pesos_da_matriz(r["estatisticas"]["julgamento_dimensoes"]["matriz"])["CR"])
+            if "dimensoes" in julgadores_exogenos.escopos(r) else None,
+        } for i, r in enumerate(respostas)],
+        "observacoes_dimensoes": len(respostas_dimensoes), "observacoes_criterios": len(respostas_criterios),
         "dimensoes": dimensoes, "matriz_dimensoes": matriz_dimensoes, "pesos_dimensoes": resultado_dimensoes["weights"],
         "resultado_dimensoes": resultado_dimensoes, "pares_dimensoes": pares_dimensoes,
         "grupos": grupos_relatorio, "consistencia": consistencia, "criterios": por_criterio,
@@ -2170,12 +2240,26 @@ def relatorio_pdf_analise(analise_id: str) -> tuple[str, bytes]:
     if not ambiente:
         raise DemandaValidationError("Julgamento da análise não encontrado.", field="ambiente_id")
     incluidas = {str(ident) for ident in analise_repo.list_resposta_ids(analise_id)}
-    respostas = [r for r in repo.list_respostas(str(ambiente["id"])) if str(r["id"]) in incluidas]
+    snapshot = (analise.get("estatisticas_analise") or {}).get("respostas_snapshot")
+    respostas = snapshot if snapshot is not None else [
+        r for r in repo.list_respostas(str(ambiente["id"])) if str(r["id"]) in incluidas]
     if not respostas or len(respostas) != len(incluidas):
         raise DemandaValidationError("As respostas incluídas na análise não estão mais disponíveis.", field="analise_id")
-    dados = _dados_relatorio_pesos_globais(analise, ambiente, respostas)
-    produto = "relatorio_parcial_pesos_globais" if dados["parcial"] else "relatorio_pesos_globais"
-    return nome_arquivo(ambiente.get("nome"), produto, "pdf", referencia=analise.get("nome")), relatorio.documento(dados)
+    if analise["metodo_agregacao"] not in {METODO_PRIORIDADES_INDIVIDUAIS, METODO_PESOS_GLOBAIS}:
+        dados = {"analise": analise, "ambiente": ambiente, "respostas": respostas,
+                 "criterios": _criterio_nomes((analise.get("estatisticas_analise") or {}).get("criterios_atribuidos") or ambiente["criterios"])}
+        parcial = bool((analise.get("estatisticas_analise") or {}).get("parcial"))
+        nome = nome_arquivo(ambiente.get("nome"), "relatorio_analise_ahp", "pdf")
+        construir = relatorio.documento_pareado
+    else:
+        dados = _dados_relatorio_pesos_globais(analise, ambiente, respostas)
+        parcial = dados["parcial"]
+        produto = "relatorio_parcial_pesos_globais" if parcial else "relatorio_pesos_globais"
+        nome = nome_arquivo(ambiente.get("nome"), produto, "pdf", referencia=analise.get("nome"))
+        construir = relatorio.documento
+    with repo.emissao_relatorio(analise_id, parcial) as codigo:
+        dados["codigo_relatorio"] = codigo
+        return nome, construir(dados)
 
 
 def excluir_analises(ambiente_id: str, ids: list[str]) -> list[str]:
@@ -2203,9 +2287,11 @@ def homologar_analise(analise_id: str, usuario_id: str | None = None, *, base_ur
     _exigir_criterios_julgamento(ambiente)
     criterios_analise = (analise.get("estatisticas_analise") or {}).get("criterios_atribuidos", ambiente.get("criterios") or [])
     if (analise.get("estatisticas_analise") or {}).get("parcial"):
-        raise DemandaValidationError("Esta análise é parcial (calculada com as respostas recebidas até o momento) e não pode ser homologada.", field="analise_id")
+        raise DemandaValidationError("O cálculo parcial considera as respostas recebidas até o momento do cálculo e não pode ser homologado.", field="analise_id")
     if criterios_analise != (ambiente.get("criterios") or []):
         raise DemandaValidationError("Esta análise contém apenas um recorte de dimensões e não pode substituir os pesos da matriz inteira.", field="analise_id")
+    if analise.get("metodo_agregacao") in {METODO_PESOS_GLOBAIS, METODO_PRIORIDADES_INDIVIDUAIS} and not _prazo_encerrado(ambiente):
+        raise DemandaValidationError("Os pesos globais finais só podem ser homologados após o prazo de preenchimento.", field="analise_id")
     if superficie_ahp.superficie_id(ambiente):
         _validar_matriz_pareada(analise["matriz_consolidada"], len(ambiente["criterios"]))
         resultado = ahp_engine.analyze_matrix(analise["matriz_consolidada"])

@@ -335,7 +335,9 @@ $migrations = @(
     "190_notificacoes_lembretes_ahp.sql",
     "191_instituicao_destinatarios_ahp.sql",
     "192_rascunhos_email_ahp.sql",
-    "193_pesos_globais_analise_tabela.sql"
+    "193_pesos_globais_analise_tabela.sql",
+    "194_julgadores_exogenos.sql",
+    "195_emissoes_relatorios_ahp.sql"
 )
 
 if ($OnlyMigration) {
@@ -361,6 +363,14 @@ if (-not $OnlyMigration) {
     if (Test-SchemaReady $latestSchemaQuery) {
         Write-Ok "Schema ja esta na migration 091; nenhuma migration sera reaplicada"
         $migrations = @()
+        if (-not (Test-SchemaReady "SELECT to_regclass('ahp.comparacao_colaborativa_relatorio') IS NOT NULL;")) {
+            $migrations += "195_emissoes_relatorios_ahp.sql"
+            Write-Ok "Numeracao dos relatorios AHP pendente; aplicando migration 195"
+        }
+        if (-not (Test-SchemaReady "SELECT to_regclass('ahp.comparacao_colaborativa_exogeno') IS NOT NULL;")) {
+            $migrations += "194_julgadores_exogenos.sql"
+            Write-Ok "Julgadores exogenos pendentes; aplicando migration 194"
+        }
         if (-not (Test-SchemaReady "SELECT to_regclass('ahp.comparacao_colaborativa_email') IS NOT NULL;")) {
             $migrations += "137_email_convites_colaborativos.sql"
             Write-Ok "Historico de emails dos julgamentos pendente; aplicando migration 137"

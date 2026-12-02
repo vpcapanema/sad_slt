@@ -33,12 +33,45 @@ from api.schemas.comparacao_colaborativa import (
 )
 from api.services import comparacao_colaborativa_service as service
 from api.services import email_resposta_colaborador
+from api.services import julgadores_exogenos
 from api.services.session_service import SessionUser
 from pydantic import BaseModel, Field
 from typing import Any, Literal
 from api.services import matrizes_criterios
 
 router = APIRouter(prefix="/ahp/comparacao-colaborativa", tags=["ahp-comparacao-colaborativa"])
+
+
+class InclusaoExogenosSchema(BaseModel):
+    origem_id: UUID
+    confirmacao: str | None = Field(None, min_length=64, max_length=64)
+    consultar_grupos: bool = False
+    associacao: dict[Literal["dimensoes", "criterios"], Literal["etapa1", "etapa2"]] | None = None
+
+
+@router.post("/ambientes/{ambiente_id}/julgadores-exogenos")
+def incluir_julgadores_exogenos(
+    ambiente_id: UUID, body: InclusaoExogenosSchema, user: SessionUser = Depends(require_analyst),
+) -> dict:
+    try:
+        if body.consultar_grupos:
+            if body.confirmacao is not None:
+                raise HTTPException(status_code=422, detail="A consulta de grupos não permite inclusão.")
+            return julgadores_exogenos.grupos_disponiveis(str(ambiente_id), str(body.origem_id))
+        if body.associacao is None:
+            raise HTTPException(status_code=422, detail="Associe os grupos exógenos a dimensões ou critérios antes de comparar.")
+        associacao: dict[str, str] = {escopo: grupo for escopo, grupo in body.associacao.items()}
+        if body.confirmacao is not None:
+            return julgadores_exogenos.incluir(str(ambiente_id), str(body.origem_id), body.confirmacao,
+                                              str(user.id), associacao)
+        dados = julgadores_exogenos.previa(str(ambiente_id), str(body.origem_id), associacao)
+        return {k: v for k, v in dados.items() if k not in {"respostas", "destino", "modo"}}
+    except DemandaValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DatabaseUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 _inscricoes_lock = Lock()
 _inscricoes_por_ip: Counter[str] = Counter()
 _inscricoes_periodo = -1
@@ -236,6 +269,13 @@ def excluir_ambiente(
 ) -> None:
     try:
         service.excluir_ambiente(ambiente_id)
+    except ForeignKeyViolation as exc:
+        if exc.diag.constraint_name not in {
+            "comparacao_colaborativa_exogeno_origem_id_fkey",
+            "comparacao_colaborativa_exogeno_resposta_id_fkey",
+        }:
+            raise
+        raise HTTPException(status_code=409, detail="Este julgamento fornece observações exógenas a outro julgamento e foi preservado.") from exc
     except DemandaValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except DatabaseUnavailableError as exc:
@@ -252,10 +292,13 @@ def excluir_inscricao_publica(
         if not repo.delete_inscricao_publica(str(ambiente_id), str(inscricao_id)):
             raise HTTPException(status_code=404, detail="Esta inscrição não foi encontrada neste julgamento público.")
     except ForeignKeyViolation as exc:
-        if exc.diag.constraint_name != "comparacao_colaborativa_analise_resposta_resposta_id_fkey":
+        if exc.diag.constraint_name not in {
+            "comparacao_colaborativa_analise_resposta_resposta_id_fkey",
+            "comparacao_colaborativa_exogeno_resposta_id_fkey",
+        }:
             raise
         raise HTTPException(
-            status_code=409, detail="A resposta desta inscrição faz parte de uma análise salva. O registro foi preservado.",
+            status_code=409, detail="A resposta desta inscrição faz parte de uma análise salva ou de uma inclusão exógena. O registro foi preservado.",
         ) from exc
     except DatabaseUnavailableError as exc:
         raise HTTPException(status_code=503, detail="O banco de dados está indisponível. Tente excluir a inscrição novamente.") from exc
@@ -282,6 +325,10 @@ def excluir_resposta(
 ) -> None:
     try:
         service.excluir_resposta(resposta_id)
+    except ForeignKeyViolation as exc:
+        if exc.diag.constraint_name != "comparacao_colaborativa_exogeno_resposta_id_fkey":
+            raise
+        raise HTTPException(status_code=409, detail="Esta resposta fornece observações exógenas e foi preservada.") from exc
     except DemandaValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except DatabaseUnavailableError as exc:

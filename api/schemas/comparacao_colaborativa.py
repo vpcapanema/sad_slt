@@ -260,7 +260,7 @@ class AnaliseColaborativaCreateSchema(BaseModel):
     excluir_inconsistentes: bool = True
     metodo_agregacao: Literal["geometrica", "aritmetica", "mediana", "moda"] = "aritmetica"
     base_pesos: Literal["ponderados", "brutos"] = "ponderados"
-    parcial: bool = False
+    parcial: bool | None = None
 
 
 class ExclusaoAnalisesSchema(BaseModel):
@@ -273,7 +273,7 @@ class PesosGlobaisCreateSchema(BaseModel):
     percentuais_dimensoes: dict[str, FiniteFloat] | None = None
     analise_dimensoes_id: UUID | None = None
     base_pesos: Literal["ponderados", "brutos"] = "ponderados"
-    parcial: bool = False
+    parcial: bool
 
 
 class PesoCriterioSchema(BaseModel):

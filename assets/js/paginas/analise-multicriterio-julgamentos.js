@@ -38,6 +38,7 @@
   var analysisDims = null; // dados das dimensoes (etapa 1 do modo duas_etapas), ou null
   var mostrarPesoDimensao = true;
   var selectedMeasure = "aritmetica"; // medida de tendencia central da agregacao
+  var calculationDeadlineTimer = null;
   var modo = document.querySelector(".ami-main").dataset.modo;
   var ambientesSourceUrl = "/api/ahp/comparacao-colaborativa/ambientes";
   var hierarquizacoesSourceUrl = "/api/ahp/hierarquizacoes/portfolio";
@@ -443,7 +444,7 @@
     if (!paresDoJulgador(todosPares, destaque).length) return '<p class="ami-empty">Sem respostas enviadas para o gr\u00e1fico.</p>';
     if (!pairs.length) return '<p class="ami-empty">Nenhum par nesta p\u00e1gina da tabela.</p>';
     var visiveis = destaque ? cores.lista.filter(function (j) { return j.id === destaque; }) : cores.lista;
-    var codigos = new Map(judgeOptions().map(function (julgador, indice) { return [julgador.id, "J" + (indice + 1)]; }));
+    var codigos = new Map(judgeOptions().map(function (julgador) { return [julgador.id, julgador.codigo]; }));
     // Mesma orientacao da regua do formulario publico: o criterio 1 do par fica
     // a esquerda (9 ... 3), 1 no centro e o criterio 2 a direita (1/3 ... 1/9).
     // Cada degrau da escala vale 1/8 da meia-largura da trilha.
@@ -513,7 +514,7 @@
       });
     } else {
       cabecalho = ["Par de " + ctx.itens].concat(cores.lista.map(function (julgador) {
-        return escapeHtml(julgador.nome);
+        return escapeHtml(codigoJulgador(julgador.id) + " · " + julgador.nome);
       })).concat(descritivas);
       corpo = pairs.map(function (pair) {
         var celulas = cores.lista.map(function (julgador) {
@@ -593,21 +594,44 @@
   // A lista de julgadores vem das respostas enviadas daquele julgamento, e nao
   // de uma lista fixa: quem responde entra na lista sozinho.
   function judgeOptions() {
-    return (analysisWorkspace.respostas || []).filter(function (r) { return r.status === "enviada"; })
-      .map(function (r) { return { id: String(r.id), nome: r.nome_completo, instituicao: r.instituicao }; });
+    return (analysisSource.respostas || []).filter(function (r) { return r.status === "enviada"; })
+      .map(function (r) { return { id: String(r.id), codigo: codigoJulgador(r.id), nome: r.nome_completo, instituicao: r.instituicao }; });
+  }
+  function codigoJulgador(id) {
+    var respostas = (analysisSource?.respostas || []), r = respostas.find(function (item) { return String(item.id) === String(id); });
+    return r?.estatisticas?.exogeno?.codigo || "J" + (respostas.filter(function (item) {
+      return item.status === "enviada" && !item.estatisticas?.exogeno;
+    }).findIndex(function (item) { return String(item.id) === String(id); }) + 1);
   }
   function renderPairsSection() {
     var pairs = analysisWorkspace.estatisticas.por_par, julgadores = judgeOptions();
     if (selectedJudgeId && !julgadores.some(function (j) { return j.id === selectedJudgeId; })) selectedJudgeId = null;
     var select = $("ami-pairs-judge");
     select.innerHTML = '<option value="">Todos os julgadores</option>' + julgadores.map(function (j, indice) {
-      return '<option value="' + escapeHtml(j.id) + '"' + (j.id === selectedJudgeId ? " selected" : "") + '>J' + (indice + 1) + " \u00b7 " + escapeHtml(j.nome) + (j.instituicao ? " (" + escapeHtml(j.instituicao) + ")" : "") + '</option>';
+      return '<option value="' + escapeHtml(j.id) + '"' + (j.id === selectedJudgeId ? " selected" : "") + '>' + escapeHtml(j.codigo) + " \u00b7 " + escapeHtml(j.nome) + (j.instituicao ? " (" + escapeHtml(j.instituicao) + ")" : "") + '</option>';
     }).join("");
-    if (!select.dataset.bound) { select.dataset.bound = "1"; select.addEventListener("change", function () { selectedJudgeId = select.value || null; if (analysisMode === "edit") analysisResponseIds = new Set(selectedJudgeId ? [selectedJudgeId] : respostasEnviadas(analysisWorkspace).map(function (r) { return String(r.id); })); renderResponsesForConsolidation(analysisWorkspace); renderPairsSection(); }); }
+    if (!select.dataset.bound) {
+      select.dataset.bound = "1";
+      select.addEventListener("change", function () {
+        selectedJudgeId = select.value || null;
+        if (analysisMode === "edit") {
+          var todos = analysisSource.ambiente.modo_comparacao === "duas_etapas"
+            ? judgeOptions().map(function (j) { return j.id; })
+            : respostasEnviadas(analysisWorkspace).map(function (r) { return String(r.id); });
+          analysisResponseIds = new Set(selectedJudgeId ? [selectedJudgeId] : todos);
+        }
+        renderResponsesForConsolidation(analysisWorkspace);
+        renderPairsSection();
+      });
+    }
     var visiveis = paresDoJulgador(pairs, selectedJudgeId).length;
     $("ami-pairs-judge-hint").textContent = (selectedJudgeId
       ? visiveis + (visiveis === 1 ? " par atribu\u00eddo a este julgador" : " pares atribu\u00eddos a este julgador") + " de " + pairs.length + " do julgamento"
       : julgadores.length + (julgadores.length === 1 ? " julgador com resposta enviada" : " julgadores com resposta enviada") + " \u00b7 " + pairs.length + (pairs.length === 1 ? " par de crit\u00e9rios" : " pares de crit\u00e9rios"));
+    if (analysisDims) $("ami-pairs-judge-hint").textContent =
+      (selectedJudgeId ? "Índices deste julgador" : julgadores.length + " julgadores com resposta enviada") +
+      " · Pares de dimensões: " + paresDoJulgador(analysisDims.estatisticas.por_par, selectedJudgeId).length +
+      " · Pares de critérios: " + visiveis;
     renderBlocoPares(CTX_CRITERIOS, pairs, analysisWorkspace.ambiente);
     $("ami-dim-pairs-group").hidden = !analysisDims;
     $("ami-criteria-pairs-title").hidden = !analysisDims;
@@ -884,7 +908,7 @@
   }
   function julgadoresDoJulgamento(data) {
     var publico = participacaoPublica(data.ambiente), respostas = data.respostas || [];
-    var porEmail = new Map(respostas.map(function (r) { return [r.email, r]; }));
+    var porEmail = new Map(respostas.filter(function (r) { return !r.estatisticas?.exogeno; }).map(function (r) { return [r.email, r]; }));
     var indices = new Map(respostasEnviadas(data).map(function (r, i) { return [r.id, i]; }));
     var participantes = publico ? (data.inscritos || []) : (data.ambiente.convites || []);
     var lista = new Map(participantes.map(function (p) {
@@ -892,10 +916,14 @@
       return [email, {email: email, nome: p.nome, instituicao: p.instituicao, inscritoEm: p.criado_em}];
     }));
     respostas.forEach(function (r) {
+      if (r.estatisticas?.exogeno) return;
       if (!lista.has(r.email)) lista.set(r.email, {email: r.email});
     });
+    respostas.filter(function (r) { return r.estatisticas?.exogeno; }).forEach(function (r) {
+      lista.set(String(r.id), {email: r.email, resposta: r});
+    });
     return Array.from(lista.values()).map(function (item) {
-      var r = porEmail.get(item.email);
+      var r = item.resposta || porEmail.get(item.email);
       item.resposta = r;
       item.nome = r?.nome_completo || item.nome;
       item.instituicao = r?.instituicao || item.instituicao;
@@ -904,6 +932,9 @@
         : r.status === "enviada" ? (publico ? "Enviado" : r.consistente ? "Consistente" : "Inconsistente")
         : publico ? ("Em preenchimento · " + (r.dimensoes_associadas || r.estatisticas?.julgamento_dimensoes?.resultado ? "Critérios" : "Dimensões"))
         : "Em preenchimento";
+      if (r?.estatisticas?.exogeno) item.situacao = "Exógeno · " + r.estatisticas.exogeno.escopos.map(function (escopo) {
+        return escopo === "dimensoes" ? "dimensões" : "critérios";
+      }).join(" e ");
       return item;
     });
   }
@@ -911,14 +942,173 @@
     var vazio = '<td class="ami-cell-vazio"></td>';
     $("ami-analysis-judges").innerHTML = julgadoresDoJulgamento(data).map(function (julgador) {
       var r = julgador.resposta;
-      return '<tr' + (r ? '' : ' class="is-sem-resposta"') + '><td class="ami-stats-table__name">' + (julgador.indice >= 0 ? '<strong>J' + (julgador.indice + 1) + '</strong> ' : '') + escapeHtml(julgador.nome || "\u2014") + '</td><td class="ami-stats-table__name">' + escapeHtml(julgador.email) + '</td>' +
+      var origem = r?.estatisticas?.exogeno;
+      return '<tr' + (r ? '' : ' class="is-sem-resposta"') + '><td class="ami-stats-table__codigo">' + (r?.status === "enviada" ? '<strong>' + escapeHtml(codigoJulgador(r.id)) + '</strong>' : '\u2014') + '</td><td class="ami-stats-table__name"' + (origem ? ' title="' + escapeHtml("Origem: " + origem.origem_nome) + '"' : '') + '>' + escapeHtml(julgador.nome || "\u2014") + '</td><td class="ami-stats-table__name">' + escapeHtml(julgador.email) + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.instituicao || "\u2014") + '</td>' +
         '<td' + SicardAhpStatus.atributo(julgador.situacao) + '>' + julgador.situacao + '</td>' +
         (r && r.status === "enviada" ? '<td>' + fmtNumber(r.razao_consistencia) + '</td>' : vazio) +
         (r ? '<td>' + escapeHtml(deadlineLabel(r.iniciadoEm)) + '</td>' : vazio) +
         (r && r.enviadoEm ? '<td>' + escapeHtml(deadlineLabel(r.enviadoEm)) + '</td>' : vazio) + '</tr>';
-    }).join("") || '<tr><td colspan="7" class="ami-empty">Nenhum colaborador registrado.</td></tr>';
+    }).join("") || '<tr><td colspan="8" class="ami-empty">Nenhum colaborador registrado.</td></tr>';
     SLTAnalysisTable($("ami-analysis-judges").closest("table"), data.ambiente);
+  }
+  function abrirModalExogeno() {
+    var modal = $("ami-exogenous-modal"), anterior = document.activeElement;
+    modal.hidden = false;
+    modal.classList.remove("is-hidden");
+    $("ami-exogenous-close").focus();
+    return new Promise(function (resolve) {
+      function fechar(confirmado) {
+        modal.hidden = true;
+        modal.classList.add("is-hidden");
+        modal.removeEventListener("keydown", teclado);
+        modal.onclick = null;
+        if (anterior && anterior.isConnected) anterior.focus();
+        resolve(confirmado);
+      }
+      function teclado(event) {
+        if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); fechar(false); }
+        if (event.key === "Tab") {
+          var focaveis = Array.from(modal.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled), [tabindex="0"]'))
+            .filter(function (el) { return el.getClientRects().length; });
+          var primeiro = focaveis[0], ultimo = focaveis[focaveis.length - 1];
+          if (event.shiftKey && document.activeElement === primeiro) { event.preventDefault(); ultimo.focus(); }
+          else if (!event.shiftKey && document.activeElement === ultimo) { event.preventDefault(); primeiro.focus(); }
+        }
+      }
+      modal.addEventListener("keydown", teclado);
+      modal.onclick = function (event) { if (event.target === modal) fechar(false); };
+      $("ami-exogenous-close").onclick = $("ami-exogenous-cancel").onclick = function () { fechar(false); };
+      $("ami-exogenous-confirm").onclick = function () { if (!this.disabled) fechar(true); };
+    });
+  }
+  async function associarGruposExogenos(dados) {
+    var host = $("ami-exogenous-comparison"), seletores = [];
+    $("ami-exogenous-title").textContent = "Associar grupos de comparação";
+    $("ami-exogenous-description").textContent = "Julgamento exógeno: " + dados.origem_nome +
+      ". Informe o que cada grupo representa nesta análise. Esta associação não altera o julgamento de origem.";
+    host.replaceChildren();
+    dados.grupos.forEach(function (grupo) {
+      var label = document.createElement("label");
+      label.className = "c-form-group";
+      var titulo = document.createElement("span");
+      titulo.textContent = grupo.nome;
+      var select = document.createElement("select");
+      select.className = "c-form-control";
+      select.add(new Option("Não utilizar este grupo", ""));
+      dados.escopos.forEach(function (escopo) {
+        select.add(new Option(escopo === "dimensoes" ? "Dimensões do julgamento atual" : "Critérios do julgamento atual", escopo));
+      });
+      var itens = document.createElement("small");
+      itens.textContent = grupo.itens.join("; ");
+      label.append(titulo, select, itens);
+      host.appendChild(label);
+      seletores.push({grupo: grupo.id, select: select});
+      select.onchange = atualizar;
+    });
+    function atualizar() {
+      var escolhidos = seletores.map(function (s) { return s.select.value; }).filter(Boolean);
+      var duplicado = new Set(escolhidos).size !== escolhidos.length;
+      $("ami-exogenous-confirm").disabled = !escolhidos.length || duplicado;
+      $("ami-exogenous-conclusion").textContent = duplicado
+        ? "Associe apenas um grupo exógeno a cada escopo."
+        : "Cada grupo pode representar dimensões OU critérios. Selecione a associação antes de comparar.";
+    }
+    $("ami-exogenous-confirm").textContent = "Comparar grupos";
+    atualizar();
+    if (!(await abrirModalExogeno())) return null;
+    var associacao = {};
+    seletores.forEach(function (s) { if (s.select.value) associacao[s.select.value] = s.grupo; });
+    return associacao;
+  }
+  function confirmarComparacaoExogena(previa) {
+    var comparacao = previa.comparacao, host = $("ami-exogenous-comparison");
+    $("ami-exogenous-title").textContent = "Comparação dos julgamentos";
+    $("ami-exogenous-description").textContent = "Julgamento atual: " + comparacao.atual_nome +
+      ". Julgamento exógeno: " + comparacao.exogeno_nome + ". A ordem das linhas não altera a correspondência.";
+    host.replaceChildren();
+    ["dimensoes", "criterios"].forEach(function (escopo) {
+      var dados = comparacao[escopo], titulo = escopo === "dimensoes" ? "dimensões" : "critérios";
+      var secao = document.createElement("section");
+      secao.className = "standard-table-section";
+      secao.innerHTML = '<h3 class="ami-table-label">Tabela de comparação de ' + titulo + '</h3>' +
+        '<div class="hier-table-shell ami-table-shell" tabindex="0" role="region" aria-label="Comparação de ' + titulo + '">' +
+        '<table class="admin-table hier-register-table"><thead><tr><th scope="col">Julgamento atual</th>' +
+        '<th scope="col">Julgamento exógeno</th></tr></thead><tbody>' +
+        dados.linhas.map(function (linha) {
+          return "<tr><td>" + escapeHtml(linha.atual || "—") + "</td><td>" +
+            escapeHtml(linha.exogeno || "—") + "</td></tr>";
+        }).join("") + '</tbody></table></div><p class="ami-modal-description"></p>';
+      secao.querySelector("p").textContent = "Conclusão — " + titulo + ": " + dados.conclusao;
+      host.appendChild(secao);
+    });
+    $("ami-exogenous-conclusion").textContent = previa.confirmacao
+      ? "Deseja incluir os índices de importância de " + previa.quantidade +
+        " julgador(es)? Somente os escopos compatíveis serão utilizados; a origem constará no PDF."
+      : (previa.correspondencia.dimensoes || previa.correspondencia.criterios
+        ? "Há escopo compatível, mas nenhuma nova resposta disponível para inclusão. Nenhum índice será adicionado."
+        : "Julgamentos incompatíveis para inclusão: nenhum escopo admite a transferência dos índices.");
+    $("ami-exogenous-confirm").disabled = !previa.confirmacao;
+    $("ami-exogenous-confirm").textContent = "Incluir julgadores";
+    var confirmacao = abrirModalExogeno();
+    host.querySelectorAll("table").forEach(function (table) { SLTAnalysisTable(table, {nome: comparacao.atual_nome}); });
+    return confirmacao;
+  }
+  function renderExogenousControls() {
+    var select = $("ami-exogenous-source"), enabled = $("ami-exogenous-enabled");
+    if (!select) return;
+    var ambienteId = analysisSource.ambiente.id;
+    if (select.dataset.ambiente !== ambienteId) {
+      select.dataset.ambiente = ambienteId;
+      enabled.checked = false;
+      select.replaceChildren(new Option("Selecione um julgamento", ""));
+      (modo === "julgamentos" ? respostasCentral : julgamentos).filter(function (j) { return j.id !== ambienteId; }).forEach(function (j) {
+        select.add(new Option(j.nome || j.id, j.id));
+      });
+    }
+    enabled.onchange = function () { select.disabled = !enabled.checked || analysisMode !== "edit"; };
+    select.onchange = async function () {
+      if (!select.value || analysisSaving || analysisMode !== "edit") return;
+      var origemId = select.value, feedback = $("ami-exogenous-feedback"), incluido = false;
+      var url = ambientesSourceUrl + "/" + encodeURIComponent(ambienteId) + "/julgadores-exogenos";
+      analysisSaving = true;
+      syncAnalysisMode();
+      feedback.textContent = "Carregando os grupos de comparação do julgamento exógeno…";
+      try {
+        var grupos = await api(url, {method: "POST", body: JSON.stringify({origem_id: origemId, consultar_grupos: true})});
+        if (analysisSource.ambiente.id !== ambienteId) return;
+        var associacao = await associarGruposExogenos(grupos);
+        if (!associacao) {
+          feedback.textContent = "Associação cancelada; nenhum índice foi adicionado.";
+          return;
+        }
+        feedback.textContent = "Comparando os grupos associados a dimensões e critérios…";
+        var previa = await api(url, {method: "POST", body: JSON.stringify({origem_id: origemId, associacao: associacao})});
+        if (analysisSource.ambiente.id !== ambienteId) return;
+        var compatibilidade = "Dimensões: " + (!associacao.dimensoes ? "não associadas" : previa.correspondencia.dimensoes ? "100%" : "incompatíveis") +
+          "; critérios: " + (!associacao.criterios ? "não associados" : previa.correspondencia.criterios ? "100%" : "incompatíveis") + ".";
+        feedback.textContent = compatibilidade;
+        if (!(await confirmarComparacaoExogena(previa))) {
+          feedback.textContent += " Inclusão cancelada; nenhum índice foi adicionado.";
+          return;
+        }
+        await api(url, {method: "POST", body: JSON.stringify({origem_id: origemId, associacao: associacao, confirmacao: previa.confirmacao})});
+        incluido = true;
+        var data = await api(ambientesSourceUrl + "/" + encodeURIComponent(ambienteId) + "/espaco-analitico");
+        if (analysisSource.ambiente.id !== ambienteId) return;
+        analysisWorkspace = null;
+        renderAnalysisWorkspace(data, analysisScope);
+        feedback.textContent = previa.quantidade + " julgador(es) exógeno(s) incluído(s). JE identifica a origem externa; confira os escopos nas tabelas.";
+      } catch (erro) {
+        feedback.textContent = (incluido ? "Inclusão gravada, mas a tela não foi atualizada. Recarregue antes de continuar. " : "Inclusão não realizada. ") + erro.message;
+        ProcessFeedback.erro({title: incluido ? "Atualização pendente" : "Falha na inclusão", message: feedback.textContent});
+      } finally {
+        analysisSaving = false;
+        select.value = "";
+        syncAnalysisMode();
+        if (select.getClientRects().length) select.focus();
+      }
+    };
   }
   function renderResponsesForConsolidation(data) {
     renderTabelaDeRespostas("ami-analysis-responses", data);
@@ -926,18 +1116,20 @@
   }
   // A selecao de julgadores e a mesma da subsecao 2.5 (analysisResponseIds): as duas tabelas a refletem.
   function renderTabelaDeRespostas(corpoId, data) {
+    if (analysisSource.ambiente.modo_comparacao === "duas_etapas") data = analysisSource;
     var vazio = '<td class="ami-cell-vazio"></td>';
     $(corpoId).innerHTML = julgadoresDoJulgamento(data).map(function (julgador) {
       var r = julgador.resposta, enviada = r && r.status === "enviada";
       return '<tr' + (enviada ? '' : ' class="is-sem-resposta"') + '><td><input type="checkbox" ' + (enviada ? 'data-analysis-response="' + escapeHtml(r.id) + '" ' + (analysisResponseIds.has(String(r.id)) ? 'checked' : '') + (analysisMode !== 'edit' ? ' disabled' : '') : 'disabled title="Sem resposta enviada"') + '></td>' +
-        '<td class="ami-stats-table__name">' + (julgador.indice >= 0 ? '<strong>J' + (julgador.indice + 1) + '</strong> ' : '') + escapeHtml(julgador.nome || "\u2014") + '</td>' +
+        '<td class="ami-stats-table__codigo">' + (enviada ? '<strong>' + escapeHtml(codigoJulgador(r.id)) + '</strong>' : '\u2014') + '</td>' +
+        '<td class="ami-stats-table__name">' + escapeHtml(julgador.nome || "\u2014") + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.email) + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.instituicao || "\u2014") + '</td><td' +
         SicardAhpStatus.atributo(julgador.situacao) + '>' + julgador.situacao + '</td>' +
         (enviada ? '<td>' + fmtNumber(r.razao_consistencia) + '</td>' : vazio) +
         (r ? '<td>' + escapeHtml(deadlineLabel(r.iniciadoEm)) + '</td>' : vazio) +
         (enviada ? '<td>' + escapeHtml(deadlineLabel(r.enviadoEm)) + '</td>' : vazio) + '</tr>';
-    }).join("") || '<tr><td colspan="8" class="ami-empty">Nenhum colaborador registrado.</td></tr>';
+    }).join("") || '<tr><td colspan="9" class="ami-empty">Nenhum colaborador registrado.</td></tr>';
     SLTAnalysisTable($(corpoId).closest("table"), data.ambiente);
   }
   function renderMeasureSelector(data) {
@@ -1182,7 +1374,11 @@
       button.disabled=readonly || analysisSaving || !item || !item.consistente;
     });
     $("ami-global-fields").disabled = readonly || analysisSaving;
-    $("ami-linked-analysis-fields").disabled = readonly || analysisSaving || !analysisSource?.participacao?.enviadas;
+    $("ami-linked-analysis-fields").disabled = readonly || analysisSaving || !analysisSource?.respostas?.some(function (r) { return r.status === "enviada"; });
+    if ($("ami-exogenous-fields")) {
+      $("ami-exogenous-fields").disabled = readonly || analysisSaving;
+      $("ami-exogenous-source").disabled = readonly || analysisSaving || !$("ami-exogenous-enabled").checked;
+    }
     var homologarPesos = $("ami-global-results").querySelector("[data-homologate-analysis]");
     if (homologarPesos) homologarPesos.disabled = readonly || analysisSaving;
     syncRelatorioButtons();
@@ -1204,7 +1400,7 @@
   // Matriz das dimensoes em foco: segue o julgador, a selecao de respostas e a medida de tendencia central.
   function focoDimensoes() {
     if (!analysisDims) return null;
-    var ids = new Set(respostasDaAgregacao(analysisWorkspace).map(function (r) { return String(r.id); }));
+    var ids = analysisMode === "edit" ? analysisResponseIds : new Set(analysisDims.respostas.map(function (r) { return String(r.id); }));
     if (selectedJudgeId) ids = new Set([selectedJudgeId]);
     var respostas = analysisDims.respostas.filter(function (r) { return ids.has(String(r.id)); });
     if (!respostas.length) return null;
@@ -1441,7 +1637,7 @@
     });
     var same = analysisWorkspace && analysisWorkspace.ambiente.id === data.ambiente.id;
     analysisDims = montarDadosDimensoes(analysisSource);
-    var validResponses = respostasEnviadas(data).map(function (r) { return String(r.id); });
+    var validResponses = (emDuasEtapas ? analysisSource.respostas.filter(function (r) { return r.status === "enviada"; }) : respostasEnviadas(data)).map(function (r) { return String(r.id); });
     analysisResponseIds = new Set(same ? validResponses.filter(function (id) { return analysisResponseIds.has(id); }) : validResponses);
     analysisWorkspace = data; selectedJudgeId = null; var a = data.ambiente;
     if (!same) {
@@ -1459,7 +1655,8 @@
     renderAnalysisParticipation(analysisSource);
     renderResponsesForConsolidation(data);
     // O fio: julgadores -> indices -> matriz -> metricas -> pesos.
-    renderJudges(data);
+    renderJudges(analysisSource);
+    renderExogenousControls();
     renderPairsSection();
     renderConsolidatedAnalyses(porGrupo ? data.analises.filter(function (item) {
       return item.metodo_agregacao !== "pesos_por_dimensao" && item.metodo_agregacao !== "media_pesos_individuais";
@@ -1519,7 +1716,31 @@
       numero.textContent = prefixo + (indice + 1);
     });
   }
+  function configurarTipoCalculo(prefixo, ambiente) {
+    clearTimeout(calculationDeadlineTimer);
+    var limite = new Date(ambiente.valido_ate).getTime(), agora = Date.now();
+    var final = $(prefixo + "-final");
+    final.disabled = !Number.isFinite(limite) || agora < limite;
+    if (final.disabled) final.checked = false;
+    $(prefixo + "-tipo-hint").textContent = !Number.isFinite(limite)
+      ? "Prazo de preenchimento inválido. Recarregue o julgamento."
+      : agora < limite
+        ? "Escolha Parcial. Final estará disponível após " + new Date(limite).toLocaleString("pt-BR") + "."
+        : "Escolha Final ou Parcial. O prazo de preenchimento foi encerrado; respostas incompletas não impedem o cálculo final.";
+    if (Number.isFinite(limite) && agora < limite) {
+      calculationDeadlineTimer = setTimeout(function () {
+        if (analysisWorkspace?.ambiente.id === ambiente.id) configurarTipoCalculo(prefixo, ambiente);
+      }, Math.min(limite - agora, 2147483647));
+    }
+  }
+  function validarTipoCalculo(prefixo, ambiente) {
+    configurarTipoCalculo(prefixo, ambiente);
+    if (!$(prefixo + "-final").checked && !$(prefixo + "-parcial").checked) {
+      throw new Error("Escolha o tipo de cálculo: Final ou Parcial.");
+    }
+  }
   function renderGlobalWeights(data) {
+    clearTimeout(calculationDeadlineTimer);
     var panel = $("ami-global-weights"), form = $("ami-global-form"), fields = $("ami-global-dimensions");
     var emDuasEtapas = data.ambiente.modo_comparacao === "duas_etapas";
     panel.hidden = !emDuasEtapas && data.ambiente.modo_comparacao !== "por_grupo";
@@ -1531,18 +1752,24 @@
     form.hidden = emDuasEtapas || analysisMode !== "edit";
     $("ami-linked-analysis-form").hidden = !emDuasEtapas || analysisMode !== "edit";
     if (emDuasEtapas) {
+      var linkedForm = $("ami-linked-analysis-form");
+      if (linkedForm.dataset.ambiente !== data.ambiente.id) linkedForm.reset();
+      linkedForm.dataset.ambiente = data.ambiente.id;
+      configurarTipoCalculo("ami-linked", data.ambiente);
       var participacao = data.participacao;
       $("ami-linked-analysis-summary").textContent = participacao.enviadas +
-        " respostas com as duas etapas validadas. Cada resposta incluída tem a mesma participação no cálculo.";
+        " respostas intrínsecas enviadas; " + data.respostas.filter(function (r) { return r.estatisticas?.exogeno; }).length +
+        " observações exógenas. Cada observação tem a mesma participação em seu escopo.";
       var salvarRanking = async function () {
-        if (analysisSaving || analysisMode !== "edit" || !participacao.enviadas) return null;
+        if (analysisSaving || analysisMode !== "edit") return null;
         var parcial = $("ami-linked-parcial").checked;
-        var selecionadas = respostasEnviadas(analysisSource).map(function (r) { return String(r.id); })
+        var selecionadas = analysisSource.respostas.filter(function (r) { return r.status === "enviada"; }).map(function (r) { return String(r.id); })
           .filter(function (id) { return analysisResponseIds.has(id); });
         return calcularPesosGlobais({
           ambienteId: data.ambiente.id, parcial: parcial, rota: "/analises",
-          titulo: parcial ? "Calcular parcial dos pesos globais" : "Calcular pesos globais",
+          titulo: parcial ? "Calcular pesos globais parciais" : "Calcular pesos globais finais",
           validar: function () {
+            validarTipoCalculo("ami-linked", data.ambiente);
             if (!selecionadas.length) throw new Error("Selecione ao menos um julgador para calcular os pesos globais.");
           },
           payload: function () {
@@ -1563,6 +1790,7 @@
       form.reset();
     }
     form.dataset.ambiente = data.ambiente.id;
+    configurarTipoCalculo("ami-global", data.ambiente);
     ahp.replaceChildren(new Option("Selecione um julgamento homologado", ""));
     (data.fontes_pesos_dimensoes || []).forEach(function (item) {
       ahp.add(new Option(item.nome + " · " + item.codigo, item.analise_id));
@@ -1614,8 +1842,10 @@
         input => [input.dataset.globalPercent, input.valueAsNumber]));
       var manual = source.value === "manual";
       calcularPesosGlobais({
-        ambienteId: data.ambiente.id, parcial: false, rota: "/pesos-globais", titulo: "Salvar pesos globais",
+        ambienteId: data.ambiente.id, parcial: $("ami-global-parcial").checked, rota: "/pesos-globais",
+        titulo: $("ami-global-parcial").checked ? "Calcular pesos globais parciais" : "Calcular pesos globais finais",
         validar: function () {
+          validarTipoCalculo("ami-global", data.ambiente);
           if (manual && Math.abs(Object.values(percentuais).reduce((a, b) => a + b, 0) - 100) > 1e-8) {
             throw new Error("A soma dos percentuais das dimensões deve ser 100%.");
           }
@@ -1634,7 +1864,7 @@
     };
     renderGlobalResults(data);
   }
-  // Resultado dos pesos globais no padrao oficial de tabelas, com a rosca ao lado (selecao cruzada por data-criterio).
+  // A rosca e a tabela compartilham a selecao por data-criterio.
   var ocultosPesosGlobais = {};
   function renderTabelaPesosGlobais(host, item, dados, percentual) {
     var linhas = item.pesos_criterios || [], bruto = (item.base_pesos || dados.base_pesos) === "brutos";
@@ -1652,6 +1882,7 @@
     var tituloTabela = "Tabela dos pesos globais dos crit\u00e9rios", tituloGrafico = "Participa\u00e7\u00e3o de cada crit\u00e9rio nos pesos globais";
     host.innerHTML = $("ami-analysis-weights-template").content.firstElementChild.outerHTML;
     var grade = host.firstElementChild, tabela = grade.querySelector("table"), grafico = grade.querySelector(".ami-analysis-chart");
+    grade.prepend(grafico);
     tabela.dataset.tableTitle = tituloTabela;
     tabela.dataset.produtoExportacao = "pesos globais " + item.nome;
     tabela.tHead.innerHTML = '<tr>' + colunas.map(function (coluna) {
@@ -1731,19 +1962,23 @@
       var nomesMedida = {aritmetica: "média aritmética", geometrica: "média geométrica", mediana: "mediana", moda: "moda"};
       var base = dados.base_pesos === "brutos" ? "Pesos globais calculados só com o peso do critério (bruto, sem o peso da dimensão)"
         : "Pesos globais = peso da dimensão × peso do critério";
-      var fonte = porMedida ? "Calculado com " + item.respostas_incluidas + " respostas completas e validadas, pela " + (nomesMedida[dados.medida_tendencia_central] || dados.medida_tendencia_central) + " dos índices."
+      var fonte = porMedida ? "Calculado com " + item.respostas_incluidas + " respostas, pela " + (nomesMedida[dados.medida_tendencia_central] || dados.medida_tendencia_central) + " dos índices." +
+        (dados.observacoes_dimensoes != null ? " Observações: " + dados.observacoes_dimensoes + " de dimensões e " + dados.observacoes_criterios + " de critérios." : "")
         : coletivo ? "Média dos pesos globais de " + item.respostas_incluidas + " respostas completas e validadas."
         : dados.analise_dimensoes_id ? "Julgamento homologado das dimensões" : "Percentuais definidos pelo gestor";
       var selo = "";
       if (dados.parcial) {
         selo = '<p class="form-help"><strong>Cálculo parcial:</strong> ' + dados.respostas_recebidas + " de " + dados.convidados +
-          " convidados responderam até " + (dados.calculado_em ? new Date(dados.calculado_em).toLocaleString("pt-BR") : "o momento do cálculo") +
+          " participantes responderam até " + (dados.calculado_em ? new Date(dados.calculado_em).toLocaleString("pt-BR") : "o momento do cálculo") +
           ". Não pode ser homologado.</p>";
+      } else {
+        selo = '<p class="form-help"><strong>Cálculo final.</strong>' +
+          (dados.prazo_encerrado ? " Prazo de preenchimento encerrado. Participantes sem resposta não impedem o cálculo final." : "") + "</p>";
       }
-      detalhe.innerHTML = '<p class="form-help">' + fonte + '</p><p class="form-help">' + base +
+      detalhe.innerHTML = '<div class="ami-global-resultado"></div><p class="form-help">' + fonte + '</p><p class="form-help">' + base +
         (porMedida && dados.medida_tendencia_central ? " · medida: " + (nomesMedida[dados.medida_tendencia_central] || dados.medida_tendencia_central) : "") + '.</p>' + selo +
-        '<div class="ami-global-resultado"></div>' + (item.status === "homologada" ? analiseHomologadaAviso() :
-          item.status === "calculada" && analysisMode === "edit" && !dados.parcial
+        (item.status === "homologada" ? analiseHomologadaAviso() :
+          item.status === "calculada" && item.consistente && analysisMode === "edit" && !dados.parcial
             ? '<button type="button" class="btn btn-success" data-homologate-analysis="' + escapeHtml(item.id) + '">Homologar pesos globais</button>' : "") +
         (porMedida ? ' <button type="button" class="btn btn-secondary" data-relatorio-pesos="' + escapeHtml(item.id) + '"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Baixar relatório (PDF)</span></button>' : "");
       renderTabelaPesosGlobais(detalhe.querySelector(".ami-global-resultado"), item, dados, percentual);
@@ -1773,9 +2008,13 @@
       return '<p class="ami-consolidated-identification">' + escapeHtml(item.nome) + (item.codigo ? ' · ' + escapeHtml(item.codigo) : '') + (dimensions ? ' · ' + escapeHtml(dimensions) : '') +
         '</p><div class="ami-kpis">' + cards + '</div><div class="ahp-collab-grid2 ami-consolidated-tables" data-equal-table-height><div><p class="sicard-table-label">Tabela dos pesos finais</p><div class="matriz-table-wrap"><table class="admin-table ami-stats-table"><thead><tr><th>Critério</th><th>Peso final</th></tr></thead><tbody>' +
         item.pesos_consolidados.map(function (w,i) { return '<tr><td>' + escapeHtml(criterionName(criteria[i], i)) + '</td><td>' + fmtNumber(w) + '</td></tr>'; }).join("") +
-        '</tbody></table></div></div><div>' + analysisMatrixTable(item) + '</div></div>' + action;
+        '</tbody></table></div></div><div>' + analysisMatrixTable(item) + '</div></div>' + action +
+        ' <button type="button" class="btn btn-secondary" data-relatorio-pesos="' + escapeHtml(item.id) + '"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Baixar relatório (PDF)</span></button>';
     }).join("") || '<p class="ami-empty">Nenhuma análise consolidada.</p>';
     $("ami-analysis-consolidations").querySelectorAll("table").forEach(SLTAnalysisTable);
+    $("ami-analysis-consolidations").querySelectorAll("[data-relatorio-pesos]").forEach(function (button) {
+      button.onclick = function () { baixarRelatorioPesosGlobais(button.dataset.relatorioPesos); };
+    });
     $("ami-analysis-consolidations").querySelectorAll("[data-homologate-analysis]").forEach(function (button) {
       var message = analysisWorkspace.ambiente.modo_comparacao === "dimensoes"
         ? "Confirmar estes pesos como referência das dimensões desta matriz?"

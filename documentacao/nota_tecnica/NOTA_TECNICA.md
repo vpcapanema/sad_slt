@@ -18,7 +18,7 @@
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **Título**                 | Metodologia do Sistema de Hierarquização de Demandas — SICARD                                                                                                         |
 | **Número**                 | NT-SICARD-001/2026                                                                                                                                                       |
-| **Versão**                 | 1.82                                                                                                                                                                      |
+| **Versão**                 | 1.86                                                                                                                                                                      |
 | **Data de emissão**        | 02/12/2026                                                                                                                                                               |
 | **Classificação**         | Documento técnico-metodológico de entrega ao cliente                                                                                                                   |
 | **Sistema**                 | SICARD — Sistema Inteligente de Cadastro e Ranking de Demandas                                                                                                        |
@@ -116,6 +116,10 @@
 | 1.80    | 01/12/2026 | `[preencher]` | Adoção da média aritmética como medida padrão de agregação dos julgamentos individuais (AIJ) na consolidação, em substituição à média geométrica, com agregação do triângulo superior da matriz e recíproco no triângulo inferior; análises já registradas preservam o método com que foram gravadas. |
 | 1.81    | 01/12/2026 | `[preencher]` | A medida de tendência central da consolidação AIJ (média aritmética, média geométrica, mediana ou moda) passa a ser escolhida pelo analista e aplicada ao cálculo dos pesos finais; a média aritmética permanece como padrão. |
 | 1.82    | 02/12/2026 | `[preencher]` | Inclusão dos índices de intensidade de importância e dos pesos das dimensões no espaço analítico dos julgamentos em duas etapas; distinção entre peso da dimensão, peso do critério (bruto) e peso global (ponderado); escolha da base de pesos na composição dos pesos globais, com registro; e cálculo parcial de pesos globais, sem homologação. |
+| 1.83    | 02/12/2026 | `[preencher]` | Incorporação confirmada de julgadores exógenos mediante correspondência integral e unívoca de dimensões e/ou critérios; agregação independente das observações por etapa, sem imputação, com identificação JE, fotografia dos índices e rastreabilidade no relatório PDF. |
+| 1.84    | 02/12/2026 | `[preencher]` | Associação explícita dos grupos de comparação exógenos aos escopos de dimensões ou critérios na Central de respostas, sem reclassificação da origem; exclusividade por grupo, preservação de pares ausentes e registro da associação na fotografia e no PDF. |
+| 1.85    | 02/12/2026 | `[preencher]` | Identificação sequencial das emissões de relatórios AHP em séries independentes para parciais e finais, com registro transacional no banco; apresentação dos índices consolidados e pesos resultantes, sem detalhamento das notas individuais por par. |
+| 1.86    | 02/12/2026 | `[preencher]` | Escolha explícita entre cálculo final e parcial dos pesos globais; disponibilidade do cálculo final condicionada ao prazo de preenchimento, independentemente de respostas pendentes; bloqueio dos preenchimentos no instante-limite e registro do prazo na fotografia da análise e no relatório. |
 
 ---
 
@@ -1389,7 +1393,52 @@ em que se grava o peso do critério dividido pelo número de dimensões, para qu
 continue somando 1. A base escolhida e a medida de tendência central ficam registradas
 com a análise. O analista pode ainda calcular pesos globais **parciais**, com as respostas
 recebidas até o momento; o registro informa o número de respostas recebidas, o número de
-convidados e o instante do cálculo, e a análise parcial não pode ser homologada.
+participantes convidados ou inscritos e o instante do cálculo, e a análise parcial
+não pode ser homologada. A interface exige escolha explícita entre **Final** e
+**Parcial**, sem opção inicialmente selecionada. O cálculo final somente é admitido
+quando o prazo de preenchimento for atingido, independentemente de participantes
+que não tenham iniciado ou concluído a resposta. No instante-limite, inclusive
+na igualdade com o prazo, ficam bloqueados novos preenchimentos, gravações de
+progresso e envios. As inscrições e os rascunhos são preservados; somente respostas
+enviadas entram no cálculo. O prazo e sua situação no instante do cálculo ficam
+registrados na fotografia da análise e explicitados no relatório, sem reclassificar
+análises anteriormente registradas. A homologação dos pesos globais finais permanece
+condicionada ao encerramento do prazo e às demais validações de consistência.
+
+Conforme o modelo interno de hierarquização, admite-se incorporar observações de
+outro julgamento após declaração explícita, na Central de respostas, da associação
+dos grupos de comparação da origem aos escopos do julgamento atual. Os conjuntos
+são apresentados como grupo de comparação — etapa 1 e, quando existir, etapa 2;
+cada grupo pode representar dimensões ou critérios, nunca ambos, sem reclassificar
+o julgamento de origem. Verifica-se, primeiro, a correspondência integral das
+dimensões e, depois, a dos critérios, com confirmação explícita do responsável.
+A equivalência deve ser nominal e unívoca, preservando a composição do destino e reordenando
+os índices para a ordem do destino. Os julgadores exógenos são identificados por
+códigos JE sequenciais posteriores à numeração existente; preservam-se os julgadores
+intrínsecos e registra-se a fotografia dos índices, a resposta e o julgamento de
+origem, a associação declarada, a autoria e o instante da inclusão. A mesma resposta de origem não pode
+ser incorporada novamente ao mesmo destino.
+
+Uma observação exógena pode contribuir apenas para dimensões ou apenas para
+critérios. Cada etapa agrega exclusivamente os índices disponíveis e compatíveis,
+sem imputar valores às ausências; os pesos globais exigem observações em ambas as
+etapas, sem exigir identidade entre os conjuntos de julgadores. Acrescentam-se
+observações sem alterar o universo de dimensões e critérios. O relatório PDF
+explicita os códigos JE, a procedência, a associação dos grupos, os escopos e o número de observações por
+etapa, a partir da fotografia utilizada no cálculo. Permanecem as restrições de
+homologação, inclusive a vedação à homologação de análises parciais.
+As faixas de pesos individuais consideram somente respostas intrínsecas completas,
+sem imputação de pesos globais individuais a contribuições restritas a uma etapa.
+
+Conforme o modelo interno, cada emissão de relatório recebe código próprio,
+registrado no banco de dados e apresentado no PDF, em séries sequenciais
+independentes: RP para relatórios parciais e RF para finais. A classificação
+decorre da fotografia da análise e não implica homologação. Falhas na geração
+revertem o registro da emissão, sem reutilizar números já reservados; podem
+existir lacunas nas sequências. O relatório preserva as quatro seções de
+colaboradores, notas e pesos, parâmetros de cálculo e resultados. A seção de
+notas e pesos apresenta os índices consolidados e os pesos resultantes por
+dimensão e critério, sem detalhar as notas individuais de cada par.
 
 ---
 

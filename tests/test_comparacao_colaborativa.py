@@ -1,7 +1,7 @@
 """Testes — preenchimento colaborativo da matriz pareada AHP."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -1355,11 +1355,16 @@ def test_pesos_globais_com_fontes_manuais_ou_ahp_e_homologacao(monkeypatch):
     gestor = _client_autenticado("GESTOR")
     base = "/api/ahp/comparacao-colaborativa"
     caminho = f"{base}/ambientes/{AMBIENTE_ID}/pesos-globais"
-    body = {"nome": "Pesos globais", "analises_locais": {"Financeira": financeira_id, "Social": social_id}}
+    body = {"nome": "Pesos globais", "analises_locais": {"Financeira": financeira_id, "Social": social_id}, "parcial": False}
     manual = {"Financeira": 50, "Social": 40, "Segurança": 10}
     assert gestor.post(caminho, json={**body, "percentuais_dimensoes": {**manual, "Social": 5}}).status_code == 422
     assert gestor.post(caminho, json={**body, "analises_locais": {}, "percentuais_dimensoes": manual}).status_code == 422
     assert gestor.post(caminho, json={**body, "percentuais_dimensoes": manual, "analise_dimensoes_id": fonte_id}).status_code == 422
+    sem_tipo = {k: v for k, v in body.items() if k != "parcial"}
+    assert gestor.post(caminho, json={**sem_tipo, "percentuais_dimensoes": manual}).status_code == 422
+    antecipado = gestor.post(caminho, json={**body, "percentuais_dimensoes": manual})
+    assert antecipado.status_code == 422 and "prazo" in antecipado.json()["detail"]
+    ambiente["valido_ate"] = datetime.now(timezone.utc) - timedelta(seconds=1)
     for fonte in ({"percentuais_dimensoes": manual}, {"analise_dimensoes_id": fonte_id}):
         response = gestor.post(caminho, json={**body, **fonte})
         assert response.status_code == 201, response.text
@@ -1370,6 +1375,8 @@ def test_pesos_globais_com_fontes_manuais_ou_ahp_e_homologacao(monkeypatch):
         assert resultado["estatisticas_analise"]["analise_dimensoes_id"] == fonte.get("analise_dimensoes_id")
         assert resultado["estatisticas_analise"]["base_pesos"] == "ponderados"
         assert resultado["estatisticas_analise"]["parcial"] is False
+        assert resultado["estatisticas_analise"]["prazo_encerrado"] is True
+        assert resultado["estatisticas_analise"]["prazo_preenchimento"] == ambiente["valido_ate"].isoformat()
         filhas = resultado["pesos_criterios"]
         assert [f["ranking"] for f in filhas] == [1, 2, 3, 4, 5]
         assert [f["peso_global"] for f in filhas] == sorted((f["peso_global"] for f in filhas), reverse=True)
@@ -1405,7 +1412,7 @@ def test_pesos_globais_com_fontes_manuais_ou_ahp_e_homologacao(monkeypatch):
 def test_duas_etapas_validam_uma_vez_e_agregam_pesos_individuais(monkeypatch):
     from api.services import email_resposta_colaborador
     monkeypatch.setattr(email_resposta_colaborador, "notificar", lambda *_: None)
-    _instalar_fake_repo(monkeypatch)
+    fake = _instalar_fake_repo(monkeypatch)
     criterios = [{"Critério": nome, "Dimensão": dimensao, "Etapa": "Fase 3"} for nome, dimensao in (
         ("Custo", "Financeira"), ("Prazo", "Financeira"), ("Retorno", "Financeira"),
         ("Acesso", "Social"), ("Equidade", "Social"), ("Sinistros", "Segurança"),
@@ -1486,12 +1493,30 @@ def test_duas_etapas_validam_uma_vez_e_agregam_pesos_individuais(monkeypatch):
     validada_bia = progresso(bia, draft_bia, [[1, 1 / 3, 1], [3, 1, 3], [1, 1 / 3, 1]], concluir=True).json()
     final_bia = enviar(id_bia, validada_bia, blocos([[1] * 3 for _ in range(3)], [[1, 1 / 3], [3, 1]]))
     assert final_bia.status_code == 201, final_bia.text
-    iniciar("caio@x.gov.br")
+    caio, id_caio, draft_caio = iniciar("caio@x.gov.br")
 
     gravar = MagicMock(side_effect=lambda dados, respostas: {**dados, "id": CONFIG_ID})
     monkeypatch.setattr(service.analise_repo, "insert_with_respostas", gravar)
     monkeypatch.setattr(service.analise_repo, "list_resposta_ids", lambda _: [final_ana.json()["id"], final_bia.json()["id"]])
-    analise = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={"nome": "Ranking coletivo"})
+    rota_analise = f"{base}/ambientes/{ambiente['id']}/analises"
+    sem_tipo = gestor.post(rota_analise, json={"nome": "Sem tipo"})
+    assert sem_tipo.status_code == 422 and "Final ou Parcial" in sem_tipo.json()["detail"]
+    antecipado = gestor.post(rota_analise, json={"nome": "Final antes do prazo", "parcial": False})
+    assert antecipado.status_code == 422 and "prazo" in antecipado.json()["detail"]
+    gravar.assert_not_called()
+    limite = datetime.now(timezone.utc)
+    assert not service._prazo_encerrado({"valido_ate": limite}, agora=limite - timedelta(microseconds=1))
+    assert service._prazo_encerrado({"valido_ate": limite}, agora=limite)
+    assert service._prazo_encerrado({"valido_ate": limite.isoformat()}, agora=limite + timedelta(microseconds=1))
+    fake.ambientes[ambiente["id"]]["valido_ate"] = limite
+    antes = [dict(r) for r in fake.respostas]
+    encerrado = publico.get(f"{base}/publico/{ambiente['token']}")
+    assert encerrado.status_code == 200 and encerrado.json()["status"] == "encerrada"
+    assert publico.post(caminho + "/iniciar", json={"identificacao": id_caio, "token_acesso": KEY}).status_code == 422
+    assert progresso(caio, draft_caio, draft_caio["matriz_comparacao"]).status_code == 422
+    assert enviar(id_caio, draft_caio, draft_caio["matriz_comparacao"]).status_code == 422
+    assert fake.respostas == antes
+    analise = gestor.post(rota_analise, json={"nome": "Ranking coletivo", "parcial": False})
     assert analise.status_code == 201, analise.text
     resultado = analise.json()
     assert resultado["metodo_agregacao"] == "media_pesos_individuais"
@@ -1503,6 +1528,7 @@ def test_duas_etapas_validam_uma_vez_e_agregam_pesos_individuais(monkeypatch):
     assert resultado["estatisticas_analise"]["ordem_ranking"] == sorted(range(6), key=lambda i: -globais[i])
     assert resultado["estatisticas_analise"]["base_pesos"] == "ponderados"
     assert resultado["estatisticas_analise"]["parcial"] is False
+    assert resultado["estatisticas_analise"]["prazo_encerrado"] is True
     assert resultado["estatisticas_analise"]["respostas_recebidas"] == 2
     assert resultado["respostas_recebidas"] == 2 and resultado["convidados"] == 3 and resultado["parcial"] is False
     filhas = resultado["pesos_criterios"]
@@ -1516,7 +1542,7 @@ def test_duas_etapas_validam_uma_vez_e_agregam_pesos_individuais(monkeypatch):
     assert dimensoes["dimensoes"] == ["Financeira", "Social", "Segurança"]
     assert len(dimensoes["respostas"]) == 2 and len(dimensoes["estatisticas"]["por_par"]) == 3
 
-    por_medida = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={"nome": "Por medida", "metodo_agregacao": "geometrica"})
+    por_medida = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={"nome": "Por medida", "metodo_agregacao": "geometrica", "parcial": False})
     assert por_medida.status_code == 201, por_medida.text
     dados = por_medida.json()["estatisticas_analise"]
     assert dados["medida_tendencia_central"] == "geometrica" and dados["base_pesos"] == "ponderados"
@@ -1533,7 +1559,7 @@ def test_duas_etapas_validam_uma_vez_e_agregam_pesos_individuais(monkeypatch):
     assert bruta.json()["pesos_consolidados"][5] == pytest.approx(1 / 3)
 
     so_ana = gestor.post(f"{base}/ambientes/{ambiente['id']}/analises", json={
-        "nome": "Só Ana", "metodo_agregacao": "aritmetica", "resposta_ids": [final_ana.json()["id"]]})
+        "nome": "Só Ana", "metodo_agregacao": "aritmetica", "resposta_ids": [final_ana.json()["id"]], "parcial": False})
     assert so_ana.status_code == 201, so_ana.text
     assert [item["resposta_id"] for item in gravar.call_args.args[1]] == [final_ana.json()["id"]]
     assert so_ana.json()["estatisticas_analise"]["respostas_recebidas"] == 1
@@ -1957,7 +1983,63 @@ def test_julgamento_sem_matriz_na_hierarquizacao_nao_aceita_upload_alternativo(m
     assert response.status_code == 422, response.text
 
 
+def _emissoes_pdf_falsas(monkeypatch):
+    from contextlib import contextmanager
+    sequencias = {True: 0, False: 0}
+    emitidos = []
+
+    @contextmanager
+    def emitir(analise_id, parcial):
+        sequencias[parcial] += 1
+        codigo = f'{"RP" if parcial else "RF"}-{sequencias[parcial]:06d}'
+        yield codigo
+        emitidos.append((analise_id, parcial, codigo))
+
+    monkeypatch.setattr(repo, "emissao_relatorio", emitir)
+    return emitidos
+
+
+@pytest.mark.parametrize("parcial,numero", [(True, 1), (False, 1), (True, 1000000)])
+def test_emissao_relatorio_registra_codigo_e_reverte_falha_do_pdf(monkeypatch, parcial, numero):
+    contexto = MagicMock()
+    conn = contexto.__enter__.return_value
+    codigo = f'{"RP" if parcial else "RF"}-{numero:06d}'
+    conn.execute.return_value.fetchone.side_effect = [
+        {"numero": numero}, {"codigo": codigo}, {"numero": numero + 1}, {"codigo": codigo}]
+    monkeypatch.setattr(repo, "get_connection", lambda: contexto)
+    with repo.emissao_relatorio(CONFIG_ID, parcial) as recebido:
+        assert recebido == codigo
+    assert conn.execute.call_args.args[1] == (codigo, parcial, CONFIG_ID)
+    assert contexto.__exit__.call_args.args[0] is None
+    contexto.__exit__.return_value = False
+    with pytest.raises(ValueError, match="Falha ao gerar PDF"):
+        with repo.emissao_relatorio(CONFIG_ID, parcial):
+            raise ValueError("Falha ao gerar PDF")
+    assert contexto.__exit__.call_args.args[0] is ValueError
+
+
+def _validar_tabelas_pdf_em_linha_unica(monkeypatch):
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+    original = relatorio._tabela_ajustada
+    tabelas = []
+
+    def conferir(*args, **kwargs):
+        tabela = original(*args, **kwargs)
+        assert sum(tabela._argW) == pytest.approx(kwargs.get("largura", relatorio.estilo.LARGURA))
+        padding = kwargs.get("padding", 3)
+        for linha in tabela._cellvalues:
+            for celula, largura in zip(linha, tabela._argW, strict=True):
+                celula.wrap(largura - 2 * padding, relatorio.estilo.ALTURA)
+                assert len(celula.blPara.lines) <= 1, celula.getPlainText()
+        tabelas.append(tabela)
+        return tabela
+
+    monkeypatch.setattr(relatorio, "_tabela_ajustada", conferir)
+    return tabelas
+
+
 def _ranking_parcial_de_duas_respostas(monkeypatch):
+    _emissoes_pdf_falsas(monkeypatch)
     criterios = [{"Critério": n, "Dimensão": d} for n, d in (("Custo", "Financeira"), ("Prazo", "Financeira"), ("Acesso", "Social"))]
     ambiente = {"id": CONFIG_ID, "nome": "Workshop PLI-SP 2050", "codigo": "JUL-1", "criterios": criterios,
                 "modo_comparacao": "duas_etapas", "convites": [{"email": "a@x.gov.br"}, {"email": "b@x.gov.br"}, {"email": "c@x.gov.br"}]}
@@ -1984,18 +2066,67 @@ def _ranking_parcial_de_duas_respostas(monkeypatch):
 
 def test_relatorio_pdf_da_parcial_identifica_recebidas_e_usa_nome_do_julgamento(monkeypatch):
     _ranking_parcial_de_duas_respostas(monkeypatch)
+    tabelas = _validar_tabelas_pdf_em_linha_unica(monkeypatch)
     nome, pdf = service.relatorio_pdf_analise(CONFIG_ID)
+    assert len(tabelas) >= 4
     assert nome == "Workshop_PLI-SP_2050_relatorio_parcial_pesos_globais.pdf"
     assert pdf.startswith(b"%PDF")
     from io import BytesIO
     from pypdf import PdfReader
-    assert len(PdfReader(BytesIO(pdf)).pages) <= 4
+    leitor = PdfReader(BytesIO(pdf))
+    assert len(leitor.pages) <= 4
+    texto = " ".join("\n".join(p.extract_text() for p in leitor.pages).split())
+    secoes = ["1 Colaboradores", "2 Notas e pesos de critérios e dimensões",
+              "3 Parâmetros de cálculo", "4 Resultados"]
+    assert [texto.index(secao) for secao in secoes] == sorted(texto.index(secao) for secao in secoes)
+    listagem = texto.split("Julgadores incluídos no cálculo", 1)[1].split("RC individual:", 1)[0]
+    assert listagem.count("Cód. Colaborador RC") == 3
+    assert "Código do relatório: RP-000001" in texto
+    assert "Relatório parcial dos pesos globais dos critérios" in texto
+    assert "PARCIAL" not in texto
+    assert "SICARD - Pesos globais parciais" not in texto
+    assert "Comparações pareadas por par" not in texto
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+    valores = [["Código", "Conteúdo"], ["JE1", "Registro com instituição e origem " * 40]]
+    ajustada = relatorio._tabela_ajustada(relatorio.estilo._estilos(), valores)
+    assert ajustada._argW[1] > ajustada._argW[0]
+    assert ajustada._cellvalues[1][1].getPlainText() == valores[1][1].strip()
+    assert ajustada._cellvalues[1][1].style.fontSize < relatorio.estilo._estilos()["cel"].fontSize
+    emitidos = _emissoes_pdf_falsas(monkeypatch)
+    monkeypatch.setattr(relatorio, "documento", lambda dados: dados["codigo_relatorio"].encode())
+    assert service.relatorio_pdf_analise(CONFIG_ID)[1] == b"RP-000001"
+    assert service.relatorio_pdf_analise(CONFIG_ID)[1] == b"RP-000002"
+    service.analise_repo.get_by_id(CONFIG_ID)["estatisticas_analise"]["parcial"] = False
+    assert service.relatorio_pdf_analise(CONFIG_ID)[1] == b"RF-000001"
+    assert [codigo for _, _, codigo in emitidos] == ["RP-000001", "RP-000002", "RF-000001"]
     dados = service._dados_relatorio_pesos_globais(
         service.analise_repo.get_by_id(CONFIG_ID), service.repo.get_ambiente_by_id(CONFIG_ID), service.repo.list_respostas(CONFIG_ID))
-    assert dados["parcial"] and (dados["respostas_recebidas"], dados["convidados"]) == (2, 3)
+    assert not dados["parcial"] and (dados["respostas_recebidas"], dados["convidados"]) == (2, 3)
     assert [len(par["notas"]) for par in dados["pares_dimensoes"]] == [2]
     assert sum(linha["ponderado"] for linha in dados["criterios"]) == pytest.approx(1)
     assert all(linha["ponderado"] == pytest.approx(linha["bruto"] * linha["peso_dimensao"]) for linha in dados["criterios"])
+
+
+@pytest.mark.parametrize("quantidade", [1, 22, 31])
+def test_listagem_pdf_distribui_julgadores_em_tres_blocos_sem_omissoes(quantidade):
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+    codigos = [f'J{i+1}' if i < 20 else f'JE{i+1}' for i in range(quantidade)]
+    julgadores = [{"nome": f"Colaborador {i+1}", "rc_dimensoes": None if i >= 20 else .05}
+                 for i in range(quantidade)]
+    tabela = relatorio._lista_colaboradores(relatorio.estilo._estilos(), {"julgadores": julgadores}, codigos)
+    linhas = [[celula.getPlainText() for celula in linha] for linha in tabela._cellvalues]
+    por_bloco = (quantidade + 2) // 3
+    assert len(linhas) == por_bloco + 1
+    assert linhas[0] == ["Cód.", "Colaborador", "RC"] * 3
+    observados = []
+    for coluna in (0, 3, 6):
+        for linha in linhas[1:]:
+            if linha[coluna] != "—":
+                observados.append(linha[coluna])
+                indice = codigos.index(linha[coluna])
+                assert linha[coluna + 1] == julgadores[indice]["nome"]
+                assert linha[coluna + 2] == ("—" if indice >= 20 else "0,050")
+    assert observados == codigos
 
 
 def test_rota_do_relatorio_pdf_entrega_attachment(monkeypatch):
@@ -2005,3 +2136,501 @@ def test_rota_do_relatorio_pdf_entrega_attachment(monkeypatch):
     assert resposta.headers["content-type"] == "application/pdf"
     assert 'filename="Workshop_PLI-SP_2050_relatorio_parcial_pesos_globais.pdf"' in resposta.headers["content-disposition"]
     assert resposta.content.startswith(b"%PDF")
+
+
+def _cenario_exogenos(monkeypatch, modo_origem="duas_etapas"):
+    _emissoes_pdf_falsas(monkeypatch)
+    from api.services import julgadores_exogenos
+    criterios = [{"Critério": n, "Dimensão": d, "Etapa": "Fase 3"}
+                 for n, d in (("Custo", "Financeira"), ("Prazo", "Financeira"), ("Acesso", "Social"))]
+    destino = _ambiente_row(id=AMBIENTE_ID, nome="Destino", criterios=criterios,
+                            modo_comparacao="duas_etapas", convites=[{"email": "interno@x.gov.br"}])
+    origem = _ambiente_row(id=CONFIG_ID, nome="Origem", criterios=criterios, modo_comparacao=modo_origem)
+    resposta = {**_resposta_row([[1, 3, None], [1 / 3, 1, None], [None, None, 1]]),
+                "id": HIERARQUIZACAO_ID, "ambiente_id": CONFIG_ID, "estatisticas": {
+                    "julgamento_dimensoes": {"dimensoes": ["Financeira", "Social"],
+                                             "matriz": [[1, 3], [1 / 3, 1]], "resultado": {"CR": 0}}}}
+    if modo_origem == "dimensoes":
+        origem["criterios"] = [{"Critério": "Social", "Etapa": "Fase 3"}, {"Critério": "Financeira", "Etapa": "Fase 3"}]
+        resposta["matriz_comparacao"] = [[1, 1 / 3], [3, 1]]
+    monkeypatch.setattr(repo, "get_ambiente_by_id", lambda ident: {AMBIENTE_ID: destino, CONFIG_ID: origem}.get(ident))
+    monkeypatch.setattr(repo, "list_respostas", lambda ident: [resposta] if ident == CONFIG_ID else [])
+    return julgadores_exogenos, destino, origem, resposta
+
+
+@pytest.mark.parametrize("modo,escopos", [
+    ("duas_etapas", ["dimensoes", "criterios"]), ("por_grupo", ["criterios"]), ("dimensoes", ["dimensoes"]),
+])
+def test_exogenos_comparam_escopos_separadamente_sem_inventar_indices(monkeypatch, modo, escopos):
+    exogenos, _, _, _ = _cenario_exogenos(monkeypatch, modo)
+    dados = exogenos.previa(AMBIENTE_ID, CONFIG_ID)
+    assert dados["confirmacao"] and dados["quantidade"] == 1
+    comparacao = dados["comparacao"]
+    assert comparacao["atual_nome"] == "Destino" and comparacao["exogeno_nome"] == "Origem"
+    assert comparacao["dimensoes"]["linhas"] == [
+        {"atual": "Financeira", "exogeno": "Financeira"},
+        {"atual": "Social", "exogeno": "Social"},
+    ]
+    assert ("100%" in comparacao["dimensoes"]["conclusao"]) == ("dimensoes" in escopos)
+    if modo == "dimensoes":
+        assert all(linha["exogeno"] is None for linha in comparacao["criterios"]["linhas"])
+    resposta = dados["respostas"][0]
+    assert resposta["estatisticas"]["exogeno"]["escopos"] == escopos
+    if "dimensoes" in escopos:
+        assert resposta["estatisticas"]["julgamento_dimensoes"]["matriz"] == [[1, 3], [1 / 3, 1]]
+    else:
+        assert "julgamento_dimensoes" not in resposta["estatisticas"]
+    assert bool(resposta["matriz_comparacao"]) == ("criterios" in escopos)
+
+
+def test_exogenos_reordenam_criterios_e_preservam_reciprocidade(monkeypatch):
+    exogenos, _, origem, resposta = _cenario_exogenos(monkeypatch, "por_grupo")
+    ordem = [2, 1, 0]
+    origem["criterios"] = [origem["criterios"][i] for i in ordem]
+    matriz = resposta["matriz_comparacao"]
+    resposta["matriz_comparacao"] = [[matriz[i][j] for j in ordem] for i in ordem]
+    dados = exogenos.previa(AMBIENTE_ID, CONFIG_ID)
+    assert dados["correspondencia"]["criterios"]
+    assert dados["respostas"][0]["matriz_comparacao"] == matriz
+    assert all(linha["atual"] == linha["exogeno"] for linha in dados["comparacao"]["criterios"]["linhas"])
+
+
+def test_exogenos_respeitam_ordem_das_dimensoes_da_resposta(monkeypatch):
+    exogenos, _, _, resposta = _cenario_exogenos(monkeypatch)
+    etapa = resposta["estatisticas"]["julgamento_dimensoes"]
+    etapa.update(dimensoes=["Social", "Financeira"], matriz=[[1, 1 / 3], [3, 1]])
+    dados = exogenos.previa(AMBIENTE_ID, CONFIG_ID)
+    assert dados["respostas"][0]["estatisticas"]["julgamento_dimensoes"]["matriz"] == [[1, 3], [1 / 3, 1]]
+
+
+def test_exogenos_associacao_explica_grupo_unico_como_dimensoes_sem_alterar_origem(monkeypatch):
+    from copy import deepcopy
+    exogenos, _, origem, resposta = _cenario_exogenos(monkeypatch, "todos")
+    origem["criterios"] = [{"Critério": n, "Etapa": "Fase 3"} for n in ["Social", "Financeira"]]
+    resposta["matriz_comparacao"] = [[1, 1 / 3], [3, 1]]
+    antes = deepcopy(origem)
+    grupos = exogenos.grupos_disponiveis(AMBIENTE_ID, CONFIG_ID)
+    assert grupos["grupos"] == [{"id": "etapa1", "nome": "Grupo de comparação — etapa 1",
+                                 "itens": ["Social", "Financeira"]}]
+    dados = exogenos.previa(AMBIENTE_ID, CONFIG_ID, {"dimensoes": "etapa1"})
+    assert dados["correspondencia"] == {"dimensoes": True, "criterios": False}
+    r = dados["respostas"][0]
+    assert not r["matriz_comparacao"]
+    assert r["estatisticas"]["julgamento_dimensoes"]["matriz"] == [[1, 3], [1 / 3, 1]]
+    assert r["estatisticas"]["exogeno"]["associacao"] == {"dimensoes": "etapa1"}
+    assert origem == antes
+
+
+def test_exogenos_grupo_de_primeira_etapa_pode_representar_criterios(monkeypatch):
+    exogenos, destino, _, _ = _cenario_exogenos(monkeypatch)
+    destino["modo_comparacao"] = "todos"
+    destino["criterios"] = [{"Critério": n, "Etapa": "Fase 3"} for n in ["Social", "Financeira"]]
+    dados = exogenos.previa(AMBIENTE_ID, CONFIG_ID, {"criterios": "etapa1"})
+    assert dados["correspondencia"] == {"dimensoes": False, "criterios": True}
+    assert dados["respostas"][0]["matriz_comparacao"] == [[1, 1 / 3], [3, 1]]
+
+
+@pytest.mark.parametrize("associacao", [{}, {"dimensoes": "etapa1", "criterios": "etapa1"},
+                                      {"criterios": "etapa2"}], ids=["vazia", "grupo_reutilizado", "grupo_inexistente"])
+def test_exogenos_associacao_rejeita_grupo_duplicado_ou_inexistente(monkeypatch, associacao):
+    exogenos, _, _, _ = _cenario_exogenos(monkeypatch, "todos")
+    with pytest.raises(DemandaValidationError, match="único escopo"):
+        exogenos.previa(AMBIENTE_ID, CONFIG_ID, associacao)
+
+
+def test_exogenos_grupo_com_pares_ausentes_nao_fornece_dimensoes(monkeypatch):
+    exogenos, destino, _, _ = _cenario_exogenos(monkeypatch, "por_grupo")
+    destino["criterios"] = [{"Critério": n, "Etapa": "Fase 3"} for n in ["Custo", "Prazo", "Acesso"]]
+    destino["modo_comparacao"] = "dimensoes"
+    with pytest.raises(DemandaValidationError):
+        exogenos.previa(AMBIENTE_ID, CONFIG_ID, {"dimensoes": "etapa1"})
+
+
+@pytest.mark.parametrize("caso", ["faltante", "ambiguo", "dimensao_diferente"])
+def test_exogenos_nao_admitem_correspondencia_parcial_ou_ambigua(monkeypatch, caso):
+    from copy import deepcopy
+    exogenos, _, origem, _ = _cenario_exogenos(monkeypatch, "por_grupo")
+    origem["criterios"] = deepcopy(origem["criterios"])
+    if caso == "faltante":
+        origem["criterios"].pop()
+    elif caso == "ambiguo":
+        origem["criterios"][1]["Critério"] = "Custo"
+    else:
+        origem["criterios"][1]["Dimensão"] = "Social"
+    dados = exogenos.previa(AMBIENTE_ID, CONFIG_ID)
+    assert not dados["correspondencia"]["criterios"]
+    assert dados["confirmacao"] is None and not dados["respostas"]
+    assert "Incompatível" in dados["comparacao"]["criterios"]["conclusao"]
+    assert any(linha["exogeno"] is None for linha in dados["comparacao"]["criterios"]["linhas"])
+    if caso != "faltante":
+        assert any(linha["atual"] is None for linha in dados["comparacao"]["criterios"]["linhas"])
+
+
+def test_exogenos_ignoram_rascunhos_e_nao_reimportam_mesma_resposta(monkeypatch):
+    exogenos, _, _, resposta = _cenario_exogenos(monkeypatch)
+    resposta["status"] = "em_preenchimento"
+    assert exogenos.previa(AMBIENTE_ID, CONFIG_ID)["quantidade"] == 0
+    resposta["status"] = "enviada"
+    monkeypatch.setattr(repo, "list_respostas", lambda _: [resposta])
+    assert exogenos.previa(AMBIENTE_ID, CONFIG_ID)["quantidade"] == 0
+
+
+def test_rota_exogenos_previa_confirmacao_obsoleta_e_sequencia(monkeypatch):
+    from contextlib import contextmanager
+    exogenos, _, _, resposta = _cenario_exogenos(monkeypatch)
+    banco = MagicMock()
+    @contextmanager
+    def atomic():
+        yield banco
+    monkeypatch.setattr(exogenos, "atomic_connection", atomic)
+    gravacao = MagicMock(return_value=1)
+    monkeypatch.setattr(repo, "incluir_exogenos", gravacao)
+    cliente = _client_autenticado("GESTOR")
+    url = f"/api/ahp/comparacao-colaborativa/ambientes/{AMBIENTE_ID}/julgadores-exogenos"
+    corpo = {"origem_id": CONFIG_ID, "associacao": {"dimensoes": "etapa1", "criterios": "etapa2"}}
+    assert cliente.post(url, json={"origem_id": CONFIG_ID}).status_code == 422
+    dados = cliente.post(url, json=corpo).json()
+    gravacao.assert_not_called()
+    assert "respostas" not in dados
+    assert dados["comparacao"]["dimensoes"]["linhas"][0]["atual"] == "Financeira"
+    grupos = cliente.post(url, json={"origem_id": CONFIG_ID, "consultar_grupos": True}).json()
+    assert [g["id"] for g in grupos["grupos"]] == ["etapa1", "etapa2"]
+    assert "confirmacao" not in grupos
+    resposta["matriz_comparacao"][0][1] = 5
+    resposta["matriz_comparacao"][1][0] = 1 / 5
+    assert cliente.post(url, json={**corpo, "confirmacao": dados["confirmacao"]}).status_code == 422
+    gravacao.assert_not_called()
+    dados = cliente.post(url, json=corpo).json()
+    assert cliente.post(url, json={**corpo, "associacao": {"dimensoes": "etapa1"},
+                                   "confirmacao": dados["confirmacao"]}).status_code == 422
+    gravacao.assert_not_called()
+    enviado = cliente.post(url, json={**corpo, "confirmacao": dados["confirmacao"]})
+    assert enviado.status_code == 200 and enviado.json() == {"incluidos": 1}
+    assert gravacao.call_args.args[-1] == 1
+    snapshot = gravacao.call_args.args[2][0]["estatisticas"]["exogeno"]
+    assert snapshot["origem_id"] == CONFIG_ID and snapshot["incluido_por"] and snapshot["incluido_em"]
+    assert TestClient(app).post(url, json={"origem_id": CONFIG_ID}).status_code == 401
+
+
+def test_calculo_e_pdf_admitem_somente_exogenos_com_coortes_distintas(monkeypatch):
+    from copy import deepcopy
+    from io import BytesIO
+    from pypdf import PdfReader
+    exogenos, destino, _, _ = _cenario_exogenos(monkeypatch)
+    destino["valido_ate"] = datetime.now(timezone.utc) - timedelta(seconds=1)
+    resposta = exogenos.previa(AMBIENTE_ID, CONFIG_ID)["respostas"][0]
+    dimensoes, criterios = deepcopy(resposta), deepcopy(resposta)
+    dimensoes["estatisticas"]["exogeno"].update(escopos=["dimensoes"], codigo="JE2")
+    dimensoes["matriz_comparacao"] = []
+    criterios["id"] = CONFIG_ID
+    criterios["estatisticas"]["exogeno"].update(escopos=["criterios"], codigo="JE3")
+    del criterios["estatisticas"]["julgamento_dimensoes"]
+    for r in (dimensoes, criterios):
+        r["estatisticas"]["exogeno"].update(incluido_por=AMBIENTE_ID, incluido_em="2026-12-02T13:00:00+00:00")
+        r.update(nome_completo="Especialista exógeno", instituicao="Instituição de origem")
+    respostas = [dimensoes, criterios]
+    monkeypatch.setattr(repo, "list_respostas", lambda _: respostas)
+    gravado = {}
+    monkeypatch.setattr(service.analise_repo, "insert_with_respostas",
+                        lambda dados, itens: gravado.update(dados, id=AMBIENTE_ID) or gravado)
+    monkeypatch.setattr(service.analise_repo, "list_resposta_ids", lambda _: [r["id"] for r in respostas])
+    monkeypatch.setattr(service.analise_repo, "get_by_id", lambda _: gravado)
+    payload = service.AnaliseColaborativaCreateSchema(nome="Coortes distintas", metodo_agregacao="aritmetica", parcial=False)
+    resultado = service.criar_analise(AMBIENTE_ID, payload)
+    assert resultado.pesos_consolidados == pytest.approx([.5625, .1875, .25])
+    assert resultado.estatisticas_analise["observacoes_dimensoes"] == 1
+    assert resultado.estatisticas_analise["observacoes_criterios"] == 1
+    dados = service._dados_relatorio_pesos_globais(gravado, destino, respostas)
+    assert dados["julgadores"][1]["rc_dimensoes"] is None
+    assert len(dados["pares_dimensoes"][0]["notas"]) == 1
+    assert len(dados["grupos"][0]["pares"][0]["notas"]) == 1
+    monkeypatch.setattr(repo, "list_respostas", lambda _: pytest.fail("PDF deve usar a fotografia, não a origem atual"))
+    tabelas = _validar_tabelas_pdf_em_linha_unica(monkeypatch)
+    _, pdf = service.relatorio_pdf_analise(AMBIENTE_ID)
+    assert len(tabelas) >= 5
+    texto = "\n".join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages)
+    assert "JE2" in texto and "JE3" in texto and "Origem" in texto
+    assert "exógenos" in texto and "observações" in texto and "imputados" in texto
+    principal, anexo = texto.split("Anexo A", 1)
+    assert "Comparações pareadas por par" not in principal and "Ranking dos pesos globais" in principal
+    assert "Código do relatório: RF-000001" in principal
+    assert "Cálculo final" in principal and "Participantes sem resposta" in principal
+    assert "Prazo de preenchimento" in principal
+    assert "Registro da inclusão" in anexo
+    assert CONFIG_ID not in "".join(principal.split()) and CONFIG_ID in "".join(anexo.split())
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+    from reportlab.pdfgen.canvas import Canvas
+
+    def desenhar(reguas):
+        saida, seletores = BytesIO(), []
+        canvas = Canvas(saida, pagesize=(reguas.width, reguas.height))
+        marcador = canvas.roundRect
+
+        def registrar(x, y, largura, altura, *args, **kwargs):
+            seletores.append(((x + largura / 2) / reguas.width, y + altura / 2))
+            return marcador(x, y, largura, altura, *args, **kwargs)
+
+        monkeypatch.setattr(canvas, "roundRect", registrar)
+        reguas.drawOn(canvas, 0, 0)
+        canvas.showPage()
+        canvas.save()
+        return seletores, PdfReader(BytesIO(saida.getvalue())).pages[0].extract_text()
+
+    graficos = relatorio._comparacoes_individuais(relatorio.estilo._estilos(), respostas, destino)[2:]
+    titulos = [grafico._content[0].getPlainText() for grafico in graficos]
+    assert titulos == ["Dimensões · Par 1 — Financeira × Social", "Critérios · Par 1 — Custo × Prazo"]
+    for grafico in graficos:
+        titulo, escopo, painel, _ = grafico._content
+        tabela, _, reguas = painel._cellvalues[0]
+        seletores, texto = desenhar(reguas)
+        dimensao = titulo.getPlainText().startswith("Dimensões")
+        assert all(rotulo in texto for rotulo in (
+            ["JE2", "DM 1", "DM 2"] if dimensao else ["JE3", "CT 1", "CT 2"]))
+        assert escopo.getPlainText() == (
+            "DM 1: Financeira · DM 2: Social" if dimensao else "CT 1: Custo · CT 2: Prazo")
+        celulas = [[(celula[0] if isinstance(celula, (tuple, list)) else celula).getPlainText()
+                    for celula in linha] for linha in tabela._cellvalues]
+        assert celulas[0] == ["Código", "Nome do colaborador", "Instituição", "Índice atribuído"]
+        assert celulas[1] == ["JE2" if dimensao else "JE3", "Especialista exógeno",
+                              "Instituição de origem", "3,000"]
+        assert len(seletores) == 1
+        assert seletores[0][0] == pytest.approx(.25 + .63 * 3 / 8)
+    completo = deepcopy(criterios)
+    completo["estatisticas"]["exogeno"]["escopos"] = ["dimensoes", "criterios"]
+    completo["estatisticas"]["julgamento_dimensoes"] = deepcopy(dimensoes["estatisticas"]["julgamento_dimensoes"])
+    reunidos = relatorio._comparacoes_individuais(relatorio.estilo._estilos(), [completo], destino)[2:]
+    assert len(reunidos) == 2
+    assert [bloco._content[0].getPlainText() for bloco in reunidos] == titulos
+    assert all(bloco._content[2]._cellvalues[0][2].observacoes[0]["codigo"] == "JE3" for bloco in reunidos)
+    seletores, texto = desenhar(relatorio._ReguasComparacao("Dimensões", [
+        {"codigo": f"J{i+1}", "valor": valor} for i, valor in enumerate([1 / 3, 3, 1, 9, 1 / 9, 2])],
+        200, [25] * 7))
+    assert [x for x, _ in seletores] == pytest.approx(
+        [.25 + .63 * indice / 8 for indice in [5, 3, 4, 0, 8, 3]])
+    assert all(rotulo in texto for rotulo in ["DM 1", "DM 2", "0,333", "3,000", "1,000", "2,000"])
+    intrinseco = deepcopy(completo)
+    intrinseco["estatisticas"].pop("exogeno")
+    intrinseco["matriz_comparacao"][0][1] = 1 / 3
+    intrinseco["matriz_comparacao"][1][0] = 3
+    comparados = relatorio._comparacoes_individuais(relatorio.estilo._estilos(), [intrinseco, completo], destino)[2:]
+    assert len(comparados) == 2
+    for bloco in comparados:
+        regua = bloco._content[2]._cellvalues[0][2]
+        assert [j["codigo"] for j in regua.observacoes] == ["J1", "JE3"]
+    seletores, _ = desenhar(comparados[1]._content[2]._cellvalues[0][2])
+    assert [x for x, _ in seletores] == pytest.approx([.25 + .63 * 5 / 8, .25 + .63 * 3 / 8])
+    muitos_pares = {"nome_completo": "Julgador com muitos pares", "estatisticas": {},
+                   "matriz_comparacao": [[1] * 8 for _ in range(8)]}
+    muitos_pares["matriz_comparacao"][0][1] = None
+    muitos_pares["matriz_comparacao"][1][0] = None
+    muitos_pares["matriz_comparacao"][6][7] = 1 / 3
+    muitos_pares["matriz_comparacao"][7][6] = 3
+    ambiente = {"modo_comparacao": "todos", "criterios": [{"Critério": f"Item {i}"} for i in range(8)]}
+    blocos = relatorio._comparacoes_individuais(relatorio.estilo._estilos(), [muitos_pares], ambiente)[2:]
+    assert len(blocos) == 27
+    titulos = [bloco._content[0].getPlainText() for bloco in blocos]
+    assert len(set(titulos)) == 27 and not any("Item 0 × Item 1" in titulo for titulo in titulos)
+    assert titulos[0].startswith("Critérios · Par 2 —") and titulos[-1].startswith("Critérios · Par 28 —")
+    reguas = [bloco._content[2]._cellvalues[0][2] for bloco in blocos]
+    assert all(len(desenhar(regua)[0]) == 1 for regua in reguas)
+    assert desenhar(reguas[-1])[0][-1][0] == pytest.approx(.25 + .63 * 5 / 8)
+    numerosas = [deepcopy(criterios) for _ in range(32)]
+    for i, resposta in enumerate(numerosas):
+        resposta["estatisticas"]["exogeno"]["codigo"] = f"JE{i+1}"
+    numerosas[0]["matriz_comparacao"][0][1] = None
+    numerosas[0]["matriz_comparacao"][1][0] = None
+    continuacoes = relatorio._comparacoes_individuais(relatorio.estilo._estilos(), numerosas, destino)[2:]
+    assert len(continuacoes) == 3
+    reguas = [bloco._content[2]._cellvalues[0][2] for bloco in continuacoes]
+    assert [len(regua.observacoes) for regua in reguas] == [15, 15, 1]
+    assert [j["codigo"] for regua in reguas for j in regua.observacoes] == [f"JE{i}" for i in range(2, 33)]
+    for resposta in numerosas:
+        resposta["instituicao"] = "Instituição com denominação extensa para conferir a paginação " * 8
+    extensas = relatorio._comparacoes_individuais(relatorio.estilo._estilos(), numerosas, destino)[2:]
+    assert len(extensas) > 3
+    assert [j["codigo"] for bloco in extensas for j in bloco._content[2]._cellvalues[0][2].observacoes] == [
+        f"JE{i}" for i in range(2, 33)]
+    for bloco in extensas:
+        tabela, _, regua = bloco._content[2]._cellvalues[0]
+        assert regua.height == pytest.approx(tabela.wrap(regua.width, relatorio.estilo.ALTURA)[1])
+
+
+def test_calculo_exogeno_bloqueia_etapa_inteira_ausente(monkeypatch):
+    exogenos, _, _, _ = _cenario_exogenos(monkeypatch, "dimensoes")
+    resposta = exogenos.previa(AMBIENTE_ID, CONFIG_ID)["respostas"][0]
+    monkeypatch.setattr(repo, "list_respostas", lambda _: [resposta])
+    payload = service.AnaliseColaborativaCreateSchema(nome="Incompleto", metodo_agregacao="aritmetica", parcial=True)
+    with pytest.raises(DemandaValidationError, match="dimensões e uma de critérios"):
+        service.criar_analise(AMBIENTE_ID, payload)
+
+
+@pytest.mark.parametrize("modo", ["dimensoes", "todos", "por_grupo"])
+def test_pdf_de_analise_pareada_explicita_procedencia_exogena(monkeypatch, modo):
+    from copy import deepcopy
+    from io import BytesIO
+    from pypdf import PdfReader
+    exogenos, destino, origem, resposta = _cenario_exogenos(monkeypatch, modo)
+    destino["modo_comparacao"] = modo
+    if modo == "dimensoes":
+        destino["criterios"] = origem["criterios"]
+    elif modo == "todos":
+        resposta["matriz_comparacao"] = [[1, 3, 3], [1 / 3, 1, 1], [1 / 3, 1, 1]]
+    projetada = exogenos.previa(AMBIENTE_ID, CONFIG_ID,
+                               {"dimensoes" if modo == "dimensoes" else "criterios": "etapa1"})["respostas"][0]
+    projetada["estatisticas"]["exogeno"].update(codigo="JE2", incluido_por=AMBIENTE_ID,
+                                              incluido_em="2026-12-02T13:00:00+00:00")
+    intrinseca = deepcopy(projetada)
+    intrinseca.update(id=AMBIENTE_ID, nome_completo="Colaborador intrínseco")
+    intrinseca["instituicao"] = "Instituição intrínseca"
+    intrinseca["estatisticas"].pop("exogeno")
+    projetada["nome_completo"] = "Colaborador exógeno"
+    projetada["instituicao"] = "Instituição exógena"
+    monkeypatch.setattr(repo, "list_respostas", lambda _: [intrinseca, projetada])
+    gravado = {}
+    monkeypatch.setattr(service.analise_repo, "insert_with_respostas",
+                        lambda dados, itens: gravado.update(dados, id=AMBIENTE_ID) or gravado)
+    monkeypatch.setattr(service.analise_repo, "get_by_id", lambda _: gravado)
+    monkeypatch.setattr(service.analise_repo, "list_resposta_ids", lambda _: [intrinseca["id"], projetada["id"]])
+    service.criar_analise(AMBIENTE_ID, service.AnaliseColaborativaCreateSchema(
+        nome="Análise exógena", dimensao="Financeira" if modo == "por_grupo" else None))
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+    monkeypatch.setattr(relatorio, "_figura", lambda *_args, **_kwargs: pytest.fail(
+        "Réguas pareadas devem ser vetoriais, sem rasterização por julgador"))
+    tabelas = _validar_tabelas_pdf_em_linha_unica(monkeypatch)
+    _, pdf = service.relatorio_pdf_analise(AMBIENTE_ID)
+    assert len(tabelas) >= 5
+    leitor = PdfReader(BytesIO(pdf))
+    gradientes = {ref.idnum for pagina in leitor.pages
+                  for nome, ref in pagina["/Resources"].get("/XObject", {}).items()
+                  if "sicard_regua_saaty" in nome}
+    assert not gradientes
+    texto = "\n".join(p.extract_text() for p in leitor.pages)
+    assert "JE2" in texto and "Origem" in texto and "Pesos finais" in texto
+    assert "Associação declarada nesta análise" in texto and "etapa 1" in texto
+    principal, anexo = texto.split("Anexo A", 1)
+    listagem = principal.split("Julgadores incluídos no cálculo", 1)[1].split("2  Notas", 1)[0]
+    assert all(t in listagem for t in ["J1", "JE2", "Colaborador intrínseco", "Colaborador exógeno"])
+    normalizado = " ".join(listagem.split())
+    assert normalizado.count("Cód. Colaborador RC") == 3
+    secoes = ["1 Colaboradores", "2 Notas e pesos de critérios e dimensões",
+              "3 Parâmetros de cálculo", "4 Resultados"]
+    normalizado_principal = " ".join(principal.split())
+    assert [normalizado_principal.index(secao) for secao in secoes] == sorted(
+        normalizado_principal.index(secao) for secao in secoes)
+    assert "Comparações pareadas" not in principal
+    assert "Pesos resultantes das dimensões" in principal if modo == "dimensoes" else "Pesos resultantes dos critérios" in principal
+    assert "Código do relatório: RF-000001" in principal
+    assert "Registro da inclusão" in anexo and "Associação declarada" not in principal
+
+
+def test_frontend_exogenos_lista_origens_e_restaura_coortes():
+    from pathlib import Path
+    import subprocess
+    source = (Path(__file__).parents[1] / "assets" / "js" / "paginas" / "analise-multicriterio-julgamentos.js").read_text(encoding="utf-8")
+    funcoes = source[source.index("  function renderExogenousControls("):source.index("  function renderResponsesForConsolidation(")]
+    funcoes += source[source.index("  function renderPairsSection("):source.index("  function renderBlocoPares(")]
+    funcoes += source[source.index("  function respostasEnviadas("):source.index("  function criteriosDoRegistro(")]
+    funcoes += source[source.index("  function abrirModalExogeno("):source.index("  function renderExogenousControls(")]
+    funcoes += source[source.index("  function configurarTipoCalculo("):source.index("  function renderGlobalWeights(")]
+    harness = """
+const assert = require('node:assert/strict');
+var nodes = {};
+var $ = id => nodes[id] || (nodes[id] = {dataset:{}, options:[],
+  add(o){this.options.push(o);},replaceChildren(...itens){this.options=itens;},
+  addEventListener(_,fn){this.change=fn;}});
+var Option = function(text,value){this.text=text;this.value=value;};
+var modo='julgamentos', julgamentos=[], respostasCentral=[{id:'destino'},{id:'origem',nome:'Origem'}];
+var analysisSource={ambiente:{id:'destino',modo_comparacao:'duas_etapas'}};
+var analysisWorkspace={estatisticas:{por_par:[]},respostas:[
+  {id:'dimensoes',status:'enviada',matriz_comparacao:[]},
+  {id:'criterios',status:'enviada',matriz_comparacao:[[1]]}]};
+var analysisMode='edit',analysisDims=null,selectedJudgeId=null,analysisResponseIds=new Set();
+var calculationDeadlineTimer=null,agendamentos=[];
+var clearTimeout=()=>{},setTimeout=(fn,delay)=>{agendamentos.push({fn,delay});return agendamentos.length;};
+var CTX_CRITERIOS={},CTX_DIMENSOES={};
+var judgeOptions=()=>analysisWorkspace.respostas.map(r=>({id:r.id,codigo:r.id,nome:r.id}));
+var escapeHtml=x=>x,paresDoJulgador=()=>[];
+function renderResponsesForConsolidation(){}
+function renderBlocoPares(){}
+function renderFioDerivado(){}
+"""
+    checks = """
+renderExogenousControls();
+assert.deepEqual($('ami-exogenous-source').options.map(o=>o.value),['','origem']);
+var agora=Date.now(),originalNow=Date.now;
+Date.now=()=>agora;
+var ambientePrazo={id:'prazo',valido_ate:new Date(agora+1000).toISOString()};
+configurarTipoCalculo('ami-linked',ambientePrazo);
+assert.equal($('ami-linked-final').disabled,true);
+assert.throws(()=>validarTipoCalculo('ami-linked',ambientePrazo),/Final ou Parcial/);
+$('ami-linked-parcial').checked=true;
+assert.doesNotThrow(()=>validarTipoCalculo('ami-linked',ambientePrazo));
+assert.equal(agendamentos.at(-1).delay,1000);
+analysisWorkspace.ambiente=ambientePrazo;
+agora+=1000;
+agendamentos.at(-1).fn();
+assert.equal($('ami-linked-final').disabled,false);
+$('ami-linked-parcial').checked=false;
+$('ami-linked-final').checked=true;
+assert.doesNotThrow(()=>validarTipoCalculo('ami-linked',ambientePrazo));
+Date.now=originalNow;
+renderPairsSection();
+$('ami-pairs-judge').value='criterios';$('ami-pairs-judge').change();
+assert.deepEqual([...analysisResponseIds],['criterios']);
+$('ami-pairs-judge').value='';$('ami-pairs-judge').change();
+assert.deepEqual([...analysisResponseIds],['dimensoes','criterios']);
+var secoes=[];
+var seletoresCriados=[];
+var document={activeElement:null,createElement(tag){
+  var e={value:'',children:[],querySelector(){return {};},
+    add(o){this.children.push(o);},append(...itens){this.children.push(...itens);}};
+  if(tag==='select')seletoresCriados.push(e);
+  return e;
+}};
+var modal=$('ami-exogenous-modal');
+modal.classList={add(){},remove(){}};
+modal.addEventListener=()=>{};modal.removeEventListener=()=>{};
+$('ami-exogenous-close').focus=()=>{};
+var host=$('ami-exogenous-comparison');
+host.replaceChildren=()=>{secoes=[];};host.appendChild=s=>secoes.push(s);
+host.querySelectorAll=()=>[];
+var dadosComparacao={atual_nome:'Atual',exogeno_nome:'Externo',
+  dimensoes:{linhas:[{atual:'Social',exogeno:'Social'}],conclusao:'100%'},
+  criterios:{linhas:[{atual:'Custo',exogeno:null}],conclusao:'Incompatível'}};
+(async()=>{
+  var associando=associarGruposExogenos({origem_nome:'Externo',escopos:['dimensoes','criterios'],
+    grupos:[{id:'etapa1',nome:'Grupo de comparação — etapa 1',itens:['Social']}]});
+  assert.equal($('ami-exogenous-confirm').disabled,true);
+  seletoresCriados[0].value='dimensoes';seletoresCriados[0].onchange();
+  assert.equal($('ami-exogenous-confirm').disabled,false);
+  $('ami-exogenous-confirm').onclick();
+  assert.deepEqual(await associando,{dimensoes:'etapa1'});
+  seletoresCriados=[];
+  associando=associarGruposExogenos({origem_nome:'Externo',escopos:['dimensoes','criterios'],
+    grupos:[{id:'etapa1',nome:'Etapa 1',itens:['Social']},{id:'etapa2',nome:'Etapa 2',itens:['Custo']}]});
+  seletoresCriados.forEach(s=>s.value='dimensoes');seletoresCriados[1].onchange();
+  assert.equal($('ami-exogenous-confirm').disabled,true);
+  seletoresCriados[1].value='criterios';seletoresCriados[1].onchange();
+  assert.equal($('ami-exogenous-confirm').disabled,false);
+  $('ami-exogenous-confirm').onclick();
+  assert.deepEqual(await associando,{dimensoes:'etapa1',criterios:'etapa2'});
+  var pendente=confirmarComparacaoExogena({comparacao:dadosComparacao,quantidade:1,confirmacao:'hash',
+    correspondencia:{dimensoes:true,criterios:false}});
+  assert.equal(secoes.length,2);
+  assert.match(secoes[0].innerHTML,/Social/);assert.match(secoes[1].innerHTML,/Custo/);
+  assert.equal($('ami-exogenous-confirm').disabled,false);
+  $('ami-exogenous-cancel').onclick();
+  assert.equal(await pendente,false);assert.equal(modal.hidden,true);
+  pendente=confirmarComparacaoExogena({comparacao:dadosComparacao,quantidade:0,confirmacao:null,
+    correspondencia:{dimensoes:false,criterios:false}});
+  assert.equal($('ami-exogenous-confirm').disabled,true);
+  assert.match($('ami-exogenous-conclusion').textContent,/incompatíveis/);
+  $('ami-exogenous-close').onclick();assert.equal(await pendente,false);
+  pendente=confirmarComparacaoExogena({comparacao:dadosComparacao,quantidade:1,confirmacao:'hash',
+    correspondencia:{dimensoes:true,criterios:false}});
+  $('ami-exogenous-confirm').onclick();assert.equal(await pendente,true);
+})().catch(err=>{console.error(err);process.exitCode=1;});
+"""
+    result = subprocess.run(["node", "-"], input=harness + funcoes + checks,
+                            text=True, capture_output=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr

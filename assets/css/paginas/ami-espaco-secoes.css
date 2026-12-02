@@ -890,8 +890,9 @@
 .ami-page.ami-espaco-page #ami-divulgacao-contato-alerta:empty { display: none; }
 .ami-page.ami-espaco-page .ami-table--database.ami-collaborators-table { min-width: 0; width: 100%; }
 .ami-page.ami-espaco-page .ami-collaborators-table td:not(.col-select) { white-space: normal; overflow-wrap: anywhere; }
-.ami-page #ami-import-modal { grid-template-columns: minmax(0, 1fr); }
-.ami-page #ami-import-modal .ami-data-modal__card { width: min(1050px, 100%); box-sizing: border-box; }
+.ami-page :is(#ami-import-modal, #ami-exogenous-modal) { grid-template-columns: minmax(0, 1fr); }
+.ami-page :is(#ami-import-modal, #ami-exogenous-modal) .ami-data-modal__card { width: min(1050px, 100%); box-sizing: border-box; }
+.ami-page #ami-exogenous-modal { margin: 0; }
 .ami-page dialog#ami-divulgacao-modal { position: fixed; inset: 0; margin: auto; width: min(92vw, 32rem); padding: 0; }
 .ami-page dialog#ami-divulgacao-modal:not([open]) { display: none; }
 #ami-divulgacao-modal::backdrop { background: rgb(0 28 46 / 66%); }

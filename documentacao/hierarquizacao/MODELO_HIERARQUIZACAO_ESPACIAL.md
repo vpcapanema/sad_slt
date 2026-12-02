@@ -36,6 +36,89 @@ renomeacao. Esta correcao conceitual nao altera pesos, formulas, resultados
 salvos ou a matriz espacial v3, nem transforma atributos de projeto em
 variaveis territorializaveis.
 
+## Observações exógenas no AHP colaborativo
+
+Ao selecionar o julgamento de origem, a interface apresenta seus conjuntos como
+“Grupo de comparação — etapa 1” e, quando existir, “Grupo de comparação — etapa 2”.
+O responsável associa explicitamente cada grupo a dimensões ou critérios do
+julgamento atual, exclusivamente nesta página, sem reclassificar a origem. Um
+grupo só pode atender a um dos dois escopos; nenhum escopo recebe dois grupos.
+A associação fica registrada na fotografia da inclusão e no relatório PDF.
+No corpo principal do PDF, julgadores intrínsecos e exógenos integram a mesma
+listagem compacta em três blocos de colunas “Cód.”, “Colaborador” e “RC”,
+com códigos J e JE, conforme o relatório de referência. Na interface, os códigos
+dos julgadores também ocupam coluna própria, separada do nome. Rótulos e títulos
+usam caixa de frase, preservando siglas e os nomes cadastrados. As larguras das
+colunas são ajustadas automaticamente ao conteúdo, em todas as
+tabelas, inclusive no anexo. Os registros permanecem em uma única linha,
+sem cortes; quando a largura necessária excede a área útil do A4, reduz-se
+proporcionalmente o tamanho da fonte da tabela, preservando o formato da página.
+O relatório mantém
+as seções 1 Colaboradores, 2 Notas e pesos de critérios e dimensões,
+3 Parâmetros de cálculo e 4 Resultados. A seção 2 apresenta os índices
+consolidados e os pesos resultantes de cada dimensão e critério, sem detalhar
+as notas de cada julgador por par. Cada emissão recebe identificação sequencial
+própria, com séries independentes RP-000001 para relatórios parciais e RF-000001
+para finais, registrada no banco e impressa no PDF. A classificação considera
+a fotografia da análise, não sua situação de homologação. Uma falha de geração
+reverte o registro da emissão; números reservados por sequências do PostgreSQL
+não são reutilizados, podendo haver lacunas.
+Não se repete marcação de parcial nos cabeçalhos das páginas ou nas faixas
+das seções. A identificação de parcial permanece no título inicial, no código
+RP e nos parâmetros e avisos do cálculo.
+
+Na composição dos pesos globais e no resultado coletivo, o responsável deve
+escolher explicitamente o tipo de cálculo, Final ou Parcial; não há seleção
+inicial. O cálculo final somente é admitido quando o prazo de preenchimento
+for atingido, independentemente de participantes que não tenham iniciado
+ou concluído a resposta. Nesse instante, inclusive no limite exato do prazo,
+o sistema bloqueia novos preenchimentos, gravações de progresso e envios,
+preservando as inscrições e os rascunhos existentes. Somente respostas
+enviadas participam do cálculo. O cálculo parcial considera as respostas
+recebidas até o instante registrado e não pode ser homologado. A fotografia
+do cálculo registra também o prazo de preenchimento e se ele já havia sido
+atingido; o relatório informa esses dados sem reclassificar análises antigas.
+O gráfico dos pesos globais antecede a tabela de resultados na interface,
+mantendo a seleção cruzada entre ambos.
+
+Os registros de inclusão e a associação
+declarada integram o Anexo A, ao final do mesmo PDF, após os resultados.
+Após essa declaração, a interface apresenta um modal com uma
+tabela de dimensões e outra de critérios, confrontando os itens do julgamento
+atual com os do julgamento exógeno. A conclusão de cada escopo aparece abaixo
+da respectiva tabela, inclusive quando não houver compatibilidade ou novas
+respostas disponíveis. A inclusão permanece condicionada à confirmação explícita.
+
+Na Central de respostas, podem ser incorporados índices de importância enviados
+em outro julgamento, mediante comparação prévia dos conjuntos completos de
+dimensões e de critérios, nessa ordem, e confirmação explícita do responsável.
+A correspondência é nominal, unívoca, independente da ordem das linhas e exige
+100% dos elementos do escopo; os critérios conservam a vinculação à dimensão
+definida no julgamento de destino.
+Conjuntos ambíguos ou incompletos não autorizam a transferência daquele escopo.
+Na associação explícita, a correspondência é verificada pelos nomes dos itens
+do grupo declarado; sua classificação anterior não define o escopo do destino.
+Pares ausentes na origem nunca são completados para viabilizar a transferência.
+Somente comparações efetivamente coletadas na origem podem ser utilizadas.
+
+Os julgadores intrínsecos permanecem no julgamento. Os exógenos recebem códigos
+JE sequenciais após a numeração existente, com fotografia persistida dos índices,
+identificador da resposta e julgamento de origem, responsável e data da inclusão.
+A repetição da mesma resposta de origem no destino é impedida. A incorporação
+não altera nem transforma as respostas do julgamento de origem.
+
+Nos julgamentos em duas etapas, as observações de dimensões e critérios são
+agregadas separadamente pela medida de tendência central selecionada. Admite-se
+que um julgador exógeno contribua somente em uma das etapas, sem completar a outra
+com valores artificiais. O cálculo global exige observações em ambas as etapas,
+mas não exige o mesmo conjunto de julgadores entre elas. O universo de dimensões
+e critérios é preservado; aumenta-se apenas o número de observações no escopo
+compatível. As regras de cálculo parcial e de homologação permanecem vigentes.
+O relatório PDF identifica os códigos JE, a procedência, os escopos e a quantidade
+de observações por etapa, conservando a fotografia utilizada no cálculo.
+As faixas de pesos individuais consideram apenas respostas intrínsecas completas;
+não se imputam pesos globais individuais a contribuições restritas a uma etapa.
+
 ## Tecnica
 
 | Fator avaliativo | Classe | Variavel derivada recomendada |

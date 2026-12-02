@@ -1,6 +1,8 @@
 """Data access for collaborative AHP pairwise comparisons."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from collections.abc import Generator
 from typing import Any
 from datetime import datetime
 
@@ -8,12 +10,35 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 
 from api.db.connection import ConnectionDict, get_connection, commit_unless_atomic
-from api.exceptions import DemandaValidationError
+from api.exceptions import DatabaseUnavailableError, DemandaValidationError
 
 
 _LIMITE_VAGAS_PUBLICAS = 60
 _PRESENCA_FILA = "45 seconds"
 _VAGA_INATIVIDADE = "5 minutes"
+
+
+@contextmanager
+def emissao_relatorio(analise_id: str, parcial: bool) -> Generator[str, None, None]:
+    with get_connection() as conn:
+        reserva = conn.execute(
+            """SELECT nextval(CASE WHEN %s THEN 'ahp.relatorio_parcial_numero_seq'::regclass
+                                   ELSE 'ahp.relatorio_final_numero_seq'::regclass END) AS numero""",
+            (parcial,),
+        ).fetchone()
+        if not reserva:
+            raise DatabaseUnavailableError("Não foi possível reservar o número do relatório AHP.")
+        codigo = f'{"RP" if parcial else "RF"}-{reserva["numero"]:06d}'
+        registro = conn.execute(
+            """INSERT INTO ahp.comparacao_colaborativa_relatorio
+                   (codigo, parcial, analise_id, analise_codigo)
+               SELECT %s, %s, id, codigo FROM ahp.comparacao_colaborativa_analise
+                WHERE id = %s RETURNING codigo""",
+            (codigo, parcial, analise_id),
+        ).fetchone()
+        if not registro:
+            raise DemandaValidationError("Análise não encontrada para emitir o relatório.", field="analise_id")
+        yield codigo
 
 
 def _bloquear_distribuicao_de_vagas(conn: ConnectionDict) -> None:
@@ -414,7 +439,9 @@ def delete_inscricao_publica(ambiente_id: str, inscricao_id: str) -> bool:
 def insert_resposta(data: dict[str, Any]) -> dict[str, Any]:
     columns = list(data)
     query = sql.SQL(
-        "INSERT INTO ahp.comparacao_colaborativa_resposta ({cols}) VALUES ({vals}) "
+        "INSERT INTO ahp.comparacao_colaborativa_resposta ({cols}) "
+        "SELECT {vals} FROM ahp.comparacao_colaborativa_ambiente a "
+        "WHERE a.id = %(ambiente_id)s AND a.status = 'ativa' AND a.valido_ate > clock_timestamp() "
         "ON CONFLICT (ambiente_id, email) DO NOTHING RETURNING *"
     ).format(
         cols=sql.SQL(", ").join(sql.Identifier(c) for c in columns),
@@ -447,8 +474,10 @@ def update_resposta_progresso(
         sql.SQL("{} = {}").format(sql.Identifier(key), sql.Placeholder(key)) for key in data
     )
     query = sql.SQL(
-        "UPDATE ahp.comparacao_colaborativa_resposta SET {sets}, atualizado_em = now() "
-        "WHERE id = %(resposta_id)s AND status = 'em_preenchimento'{versao} RETURNING *"
+        "UPDATE ahp.comparacao_colaborativa_resposta r SET {sets}, atualizado_em = now() "
+        "WHERE r.id = %(resposta_id)s AND r.status = 'em_preenchimento'{versao} "
+        "AND EXISTS (SELECT 1 FROM ahp.comparacao_colaborativa_ambiente a "
+        "WHERE a.id = r.ambiente_id AND a.status = 'ativa' AND a.valido_ate > clock_timestamp()) RETURNING r.*"
     ).format(sets=assignments, versao=sql.SQL(
         " AND atualizado_em = %(versao)s" if versao is not None else ""
     ))
@@ -481,7 +510,28 @@ def list_respostas(ambiente_id: str) -> list[dict[str, Any]]:
     """
     with get_connection() as conn:
         rows = conn.execute(query, (ambiente_id,)).fetchall()
-    return [dict(row) for row in rows]
+        exogenos = conn.execute(
+            """SELECT resposta FROM ahp.comparacao_colaborativa_exogeno
+                WHERE ambiente_id = %s ORDER BY sequencia""", (ambiente_id,),
+        ).fetchall()
+    return [dict(row) for row in rows] + [row["resposta"] for row in exogenos]
+
+
+def incluir_exogenos(ambiente_id: str, origem_id: str, respostas: list[dict[str, Any]],
+                     usuario_id: str, inicio: int) -> int:
+    """O chamador mantém o julgamento bloqueado na mesma conexão atômica."""
+    with get_connection() as conn:
+        for sequencia, resposta in enumerate(respostas, inicio + 1):
+            resposta["estatisticas"]["exogeno"]["codigo"] = f"JE{sequencia}"
+            conn.execute(
+                """INSERT INTO ahp.comparacao_colaborativa_exogeno
+                       (ambiente_id, resposta_id, origem_id, sequencia, resposta, incluido_por)
+                   VALUES (%s, %s, %s, %s, %s, %s)""",
+                (ambiente_id, resposta["id"], origem_id, sequencia, Jsonb(resposta), usuario_id),
+            )
+        conn.execute(_touch_ambiente_query(), (ambiente_id,))
+        commit_unless_atomic(conn)
+    return len(respostas)
 
 
 def list_respostas_central() -> list[dict[str, Any]]:
