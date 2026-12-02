@@ -11,7 +11,7 @@
     <label><input id="{{ prefixo }}-final" name="{{ prefixo }}-tipo" type="radio" value="final" required><span>Final</span></label>
     <label><input id="{{ prefixo }}-parcial" name="{{ prefixo }}-tipo" type="radio" value="parcial" required><span>Parcial</span></label>
   </div>
-  <small class="form-help" id="{{ prefixo }}-tipo-hint">Escolha Final ou Parcial para executar o cálculo.</small>
+  <small class="form-help" id="{{ prefixo }}-tipo-hint">Obrigatório: escolha Final ou Parcial para calcular.</small>
 </div>
 {% endmacro %}
 <section class="card ahp-step-section is-hidden" id="ami-analysis-workspace">
@@ -119,8 +119,8 @@
     </section>
 
     <section class="ahp-subcard" id="ami-analysis-local-consolidation"><div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '5' if indicacao_processos else '2.5' }}</span><span>Consolidação das respostas</span></div>
-      <p class="ami-section-intro">Defina quais respostas enviadas entram na análise e se o limite de consistência individual será aplicado à seleção. O SICARD agrega os valores dos pares pela medida escolhida e salva a matriz consolidada, as métricas de consistência e os pesos do recorte.</p>
-      <p class="form-help">Somente respostas já enviadas podem ser incluídas. Quem ainda não enviou aparece na lista para acompanhamento.</p>
+      <p class="ami-section-intro">Selecione as respostas que entram na análise e defina o limite de consistência individual. O SICARD agrega os índices de cada par pela medida de tendência central escolhida e salva a matriz consolidada, as métricas de consistência e os pesos do recorte.</p>
+      <p class="form-help">Somente respostas enviadas podem ser incluídas. Colaboradores que ainda não enviaram aparecem na lista para acompanhamento.</p>
       <div class="ahp-section-body">
         <fieldset class="ami-analysis-config">
           <legend>Configuração da análise</legend>
@@ -128,8 +128,8 @@
             <div class="c-form-group"><label class="c-form-label" for="ami-analysis-name">Nome da análise</label><input class="c-form-control" id="ami-analysis-name" value="Análise com as respostas selecionadas"></div>
             <div class="c-form-group"><label class="c-form-label" for="ami-analysis-rc">RC máximo individual</label><input class="c-form-control" id="ami-analysis-rc" type="number" min="0.001" max="1" step="0.001" value="0.10"></div>
           </div>
-          <label class="ami-analysis-checkbox"><input id="ami-analysis-exclude-inconsistent" type="checkbox" checked> Excluir respostas inconsistentes</label>
-          <p class="form-help">Medida de tendência central dos índices em uso: <strong id="ami-analysis-consolidation-measure"></strong></p>
+          <label class="ami-analysis-checkbox"><input id="ami-analysis-exclude-inconsistent" type="checkbox" checked>           Excluir respostas com RC acima do máximo individual</label>
+                   <p class="form-help">Medida de tendência central em uso: <strong id="ami-analysis-consolidation-measure"></strong></p>
         </fieldset>
         <div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--respostas"><thead><tr><th>Incluir</th><th>Código</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-analysis-responses"></tbody></table></div>
         <div class="ahp-form-actions"><button type="button" class="btn btn-primary" id="ami-analysis-calculate"><i class="fas fa-calculator"></i> Calcular e salvar análise</button></div><p id="ami-analysis-feedback" class="ami-feedback" role="status"></p>
@@ -142,8 +142,8 @@
     <section class="ahp-subcard" id="ami-global-weights" aria-labelledby="ami-global-title" hidden>
       <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '5' if indicacao_processos else '2.5' }}</span><span id="ami-global-title">Consolidação das respostas</span></div>
       <div class="ahp-section-body">
-        <p class="ami-section-intro" id="ami-global-group-intro" hidden>Combine os pesos locais de cada grupo (peso do critério) com os pesos das dimensões (peso da dimensão) para obter pesos globais, comparáveis para toda a matriz. Os pesos das dimensões podem ser definidos manualmente ou obtidos de um julgamento AHP homologado da mesma matriz. O peso global é o peso do critério multiplicado pelo peso da dimensão.</p>
-        <p class="ami-section-intro" id="ami-global-linked-intro" hidden>Calcule o ranking coletivo com as observações disponíveis em cada etapa. O SICARD agrega separadamente os índices das dimensões e dos critérios pela medida selecionada e combina os pesos locais e das dimensões em pesos globais. Julgadores exógenos participam somente dos escopos compatíveis, sem imputação de valores ausentes. O cálculo parcial não pode ser homologado.</p>
+        <p class="ami-section-intro" id="ami-global-group-intro" hidden>        Combine o peso local de cada critério, dentro do seu grupo, com o peso da dimensão para obter pesos globais comparáveis em toda a matriz. O peso global é o produto desses dois pesos. Os pesos das dimensões podem ser informados manualmente ou obtidos de um julgamento AHP homologado da mesma matriz.</p>
+                <p class="ami-section-intro" id="ami-global-linked-intro" hidden>Calcule o ranking coletivo dos critérios. O SICARD agrega separadamente os índices das dimensões e dos critérios pela medida de tendência central escolhida e combina os pesos locais com os pesos das dimensões em pesos globais. Julgadores exógenos contribuem apenas nos escopos compatíveis, sem imputação de valores ausentes.</p>
         <form id="ami-global-form">
           <fieldset class="ami-analysis-config" id="ami-global-fields">
             <legend>Composição dos pesos globais</legend>
@@ -165,7 +165,7 @@
                   <option value="ponderados">Pesos ponderados (peso do critério × peso da dimensão)</option>
                   <option value="brutos">Pesos brutos (peso do critério, sem o peso da dimensão)</option>
                 </select>
-                <small class="form-help" id="ami-global-base-hint">Define qual peso é gravado como peso final. Os ponderados são o padrão e somam 100% na matriz inteira. Os brutos desconsideram o peso da dimensão.</small>
+                <small class="form-help" id="ami-global-base-hint">Define o peso gravado como peso final. Os ponderados são o padrão e somam 100% na matriz inteira; os brutos desconsideram o peso da dimensão.</small>
               </label>
               {{ tipo_calculo('ami-global') }}
             </div>
@@ -192,12 +192,12 @@
               </label>
               <label class="c-form-group">Medida de tendência central
                 <select id="ami-linked-measure" class="c-form-control"></select>
-                <small class="form-help">Agrega os índices das dimensões e dos critérios. É a mesma medida escolhida em &ldquo;Medidas de tendência central dos índices&rdquo;.</small>
+                <small class="form-help">Agrega os índices das dimensões e dos critérios. Corresponde à medida escolhida em &ldquo;Medidas de tendência central dos índices&rdquo;.</small>
               </label>
               {{ tipo_calculo('ami-linked') }}
             </div>
-            <p class="form-help">Final: disponível após o prazo de preenchimento, mesmo com participantes sem resposta. Parcial: considera as respostas recebidas até o momento do cálculo e não pode ser homologado. O relatório PDF apresenta os índices consolidados, os pesos resultantes e a consistência, sem detalhar as notas individuais por par.</p>
-            <p class="form-help">Escolha os julgadores que entram no cálculo. Devem existir observações de dimensões e critérios no conjunto selecionado; um julgador exógeno pode contribuir em apenas uma etapa.</p>
+            <p class="form-help"><strong>Tipo de cálculo.</strong> Final: disponível após o prazo de preenchimento, mesmo que haja participantes sem resposta. Parcial: usa as respostas recebidas até o momento e não pode ser homologado. O relatório em PDF traz os índices consolidados, os pesos resultantes e a consistência, sem as notas individuais de cada par.</p>
+            <p class="form-help"><strong>Julgadores incluídos.</strong> Marque os julgadores que entram no cálculo. A seleção deve ter observações de dimensões e de critérios; um julgador exógeno pode contribuir em apenas uma etapa.</p>
             <div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--respostas" data-table-title="Tabela da seleção dos julgadores"><thead><tr><th>Incluir</th><th>Código</th><th>Nome do colaborador</th><th>E-mail do colaborador</th><th>Instituição</th><th>Situação</th><th>RC</th><th>Início</th><th>Envio</th></tr></thead><tbody id="ami-global-responses"></tbody></table></div>
             <div class="ahp-form-actions">
               <button class="btn btn-primary" type="submit">Calcular e salvar pesos globais</button>

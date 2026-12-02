@@ -80,7 +80,7 @@ const publico = {...ambiente, id: 'publico', nome: 'Consulta pública', modo_par
     }));
     await editar('convite');
     await monitor.getByText('Pessoa convidada').waitFor();
-    const centralRespostas = page.locator('#ami-monitoring-section').getByRole('link', {name: 'Central de Respostas', exact: true});
+    const centralRespostas = page.locator('#ami-monitoring-section').getByRole('link', {name: 'Central de respostas', exact: true});
     assert.equal(await centralRespostas.getAttribute('href'), '/restrict/analise-multicriterio/central-respostas?julgamento=convite');
     const referencia = await estilo();
     assert.equal(referencia.length, 8);

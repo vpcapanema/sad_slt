@@ -1,0 +1,96 @@
+/* Central de respostas — layout v2 (rota paralela). Mantém a paleta, a tipografia e o conteúdo
+   da versão atual; reorganiza o espaço analítico em trilho lateral de etapas + fluxo de painéis. */
+body.ami2-page #ami-analysis-workspace .ami2-layout {
+  display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.5rem;
+  align-items: start; padding: 1.25rem 0 .25rem;
+}
+body.ami2-page #ami-analysis-workspace .ami2-flow {
+  display: grid; gap: 1rem; min-width: 0; margin: 0; padding: 0;
+}
+body.ami2-page #ami-analysis-workspace .ami2-flow > * { margin-top: 0; margin-bottom: 0; min-width: 0; }
+body.ami2-page #ami-analysis-workspace .ami2-flow > .ahp-subcard { scroll-margin-top: 1rem; }
+
+/* Trilho lateral */
+body.ami2-page .ami2-rail {
+  position: sticky; top: 1rem; display: grid; gap: .75rem; min-width: 0;
+  max-height: calc(100vh - 2rem); overflow: auto;
+}
+body.ami2-page .ami2-rail__card {
+  padding: .75rem .875rem; border: 1px solid var(--pli-border); border-radius: 8px; background: #fff;
+}
+body.ami2-page .ami2-rail__titulo {
+  display: flex; align-items: center; gap: .5rem; margin: 0 0 .5rem;
+  font: 700 .75rem/1.4 Montserrat, Verdana, sans-serif; color: var(--pli-deep);
+}
+body.ami2-page .ami2-rail__titulo i { color: var(--pli-green); }
+body.ami2-page .ami2-rail .step-intro {
+  margin: 0 0 .5rem; font: 400 .7rem/1.4 Roboto, Arial, sans-serif; color: var(--pli-text);
+}
+body.ami2-page .ami2-rail .step-intro:last-child { margin-bottom: 0; }
+body.ami2-page .ami2-rail .step-intro:empty { display: none; }
+body.ami2-page .ami2-rail__nota {
+  margin: 0; padding: 0 .25rem; font: 400 .64rem/1.4 Roboto, Arial, sans-serif; color: var(--pli-muted);
+}
+body.ami2-page .ami2-etapas ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+body.ami2-page .ami2-etapas a {
+  display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); align-items: center; gap: .5rem;
+  padding: .375rem .5rem; border-left: 3px solid transparent; border-radius: 6px;
+  font: 500 .7rem/1.3 Roboto, Arial, sans-serif; color: var(--pli-deep);
+}
+body.ami2-page .ami2-etapas a:hover { background: #edf4f8; }
+body.ami2-page .ami2-etapas a:focus-visible { outline: 2px solid var(--pli-blue); outline-offset: 1px; }
+body.ami2-page .ami2-etapas a[aria-current="step"] {
+  border-left-color: #00527d; background: #e7f0f7; font-weight: 700;
+}
+body.ami2-page .ami2-etapas__num {
+  display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%;
+  background: #83d9a5; color: var(--pli-deep); font: 700 .7rem/1 Montserrat, Verdana, sans-serif;
+}
+
+/* Introdução do espaço */
+body.ami2-page #ami-analysis-workspace .ami2-flow > .ami-section-intro {
+  padding: .75rem 1rem; border: 1px solid var(--pli-border); border-left: 4px solid #00527d;
+  border-radius: 8px; background: #fff;
+}
+
+/* Etapa 1: exógenos em faixa horizontal */
+body.ami2-page #ami-exogenous-fields {
+  display: grid; grid-template-columns: minmax(14rem, auto) minmax(0, 1fr); gap: .5rem 1.5rem; align-items: end;
+}
+body.ami2-page #ami-exogenous-fields > legend { grid-column: 1 / -1; }
+body.ami2-page #ami-exogenous-fields > label.c-form-group { margin: 0; }
+body.ami2-page #ami-exogenous-fields > .ami-analysis-checkbox { align-self: end; min-height: 2.25rem; margin: 0; }
+body.ami2-page #ami-exogenous-fields > .form-help { grid-column: 1 / -1; margin: 0; }
+
+/* Etapa 2: dicas recolhidas sob cada seletor */
+body.ami2-page .ami2-dicas { margin-top: .25rem; font: 400 .64rem/1.4 Roboto, Arial, sans-serif; }
+body.ami2-page .ami2-dicas > summary {
+  cursor: pointer; color: var(--pli-blue); font-weight: 600; list-style-position: inside;
+}
+body.ami2-page .ami2-dicas > summary:focus-visible { outline: 2px solid var(--pli-blue); outline-offset: 2px; border-radius: 2px; }
+body.ami2-page .ami2-dicas > ul { margin: .375rem 0 0; padding-left: 1.125rem; }
+
+/* Etapa 4: escalas de peso lado a lado */
+body.ami2-page .ami2-escalas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0 0 .75rem; }
+body.ami2-page .ami2-escala {
+  padding: .75rem 1rem; border: 1px solid var(--pli-border); border-left: 4px solid #00527d;
+  border-radius: 8px; background: #fff;
+}
+body.ami2-page .ami2-escala:last-child { border-left-color: var(--pli-green); }
+body.ami2-page .ami2-escala > strong { font: 700 .75rem/1.4 Montserrat, Verdana, sans-serif; color: var(--pli-deep); }
+body.ami2-page .ami2-escala > p { margin: .25rem 0 0; font: 400 .7rem/1.5 Roboto, Arial, sans-serif; }
+
+/* Conectores entre etapas */
+body.ami2-page #ami-analysis-workspace .ami2-flow > .ami-fio-elo { margin: 0; }
+
+@media (max-width: 1200px) {
+  body.ami2-page #ami-analysis-workspace .ami2-layout { grid-template-columns: minmax(0, 1fr); }
+  body.ami2-page .ami2-rail { position: static; max-height: none; }
+  body.ami2-page .ami2-etapas ol { display: flex; flex-wrap: wrap; }
+  body.ami2-page .ami2-etapas li { flex: 1 1 12rem; }
+}
+@media (max-width: 800px) {
+  body.ami2-page #ami-analysis-workspace .ami2-layout { padding: 1rem 0 0; }
+  body.ami2-page #ami-exogenous-fields,
+  body.ami2-page .ami2-escalas { grid-template-columns: minmax(0, 1fr); }
+}

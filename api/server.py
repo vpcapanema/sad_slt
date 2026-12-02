@@ -521,6 +521,11 @@ def pagina_central_respostas(request: Request) -> Response:
     return render_page(request, "paginas/analise_multicriterio/central-respostas.html", modo_pagina="julgamentos")
 
 
+@app.get("/restrict/analise-multicriterio/central-respostas-v2", include_in_schema=False)
+def pagina_central_respostas_v2(request: Request) -> Response:
+    return render_page(request, "paginas/analise_multicriterio/central-respostas.html", modo_pagina="julgamentos", layout_v2=True)
+
+
 @app.get("/restrict/analise-multicriterio/mesa-consolidacao", include_in_schema=False)
 def pagina_mesa_consolidacao(request: Request) -> Response:
     return render_page(request, "paginas/analise_multicriterio/mesa-consolidacao.html")

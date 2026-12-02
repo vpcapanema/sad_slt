@@ -302,6 +302,9 @@
 .sicard-standard-page.ami-page #ami-linked-analysis-fields .ami-result-selectors {
   grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start;
 }
+.sicard-standard-page.ami-page #ami-global-weights #ami-linked-analysis-fields > p.form-help { margin: 0 0 8px; line-height: 1.5; }
+.sicard-standard-page.ami-page #ami-global-weights #ami-linked-analysis-fields > .ami-result-selectors { margin-bottom: 12px; }
+.sicard-standard-page.ami-page #ami-global-weights #ami-linked-analysis-fields > p.form-help:last-of-type { margin-bottom: 16px; }
 .sicard-standard-page.ami-page #ami-global-weights .ami-calculation-type {
   display: flex; height: 34px; box-sizing: border-box; padding: 2px; gap: 4px;
   border: 1px solid var(--pli-border); border-radius: 999px; background: #fff;
@@ -339,3 +342,13 @@
 @media (max-width: 720px) {
   .sicard-standard-page.ami-page #ami-global-results-section .ami-weights-chart .ami-donut-chart { grid-template-columns: minmax(0, 1fr); }
 }
+.sicard-standard-page.ami-page .ami-hero { position: relative; }
+.sicard-standard-page.ami-page .ami-hero .ami-versao-link {
+  position: absolute; top: .5rem; right: .75rem;
+  padding: .1rem .6rem; border: 1px solid currentColor; border-radius: 999px;
+  font: 500 .7rem/1.4 Roboto, Arial, sans-serif; color: #fff; opacity: .85;
+  background: transparent;
+}
+body.sicard-standard-page.ami-page.ami-central-responsiva .ami-main .ami-hero a.ami-versao-link { text-decoration-line: none !important; }
+.sicard-standard-page.ami-page .ami-hero .ami-versao-link:hover,
+.sicard-standard-page.ami-page .ami-hero .ami-versao-link:focus-visible { opacity: 1; background: rgba(255, 255, 255, .16); }

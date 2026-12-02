@@ -1725,8 +1725,8 @@
     $(prefixo + "-tipo-hint").textContent = !Number.isFinite(limite)
       ? "Prazo de preenchimento inválido. Recarregue o julgamento."
       : agora < limite
-        ? "Escolha Parcial. Final estará disponível após " + new Date(limite).toLocaleString("pt-BR") + "."
-        : "Escolha Final ou Parcial. O prazo de preenchimento foi encerrado; respostas incompletas não impedem o cálculo final.";
+        ? "Obrigatório: escolha Parcial. A opção Final será liberada em " + new Date(limite).toLocaleString("pt-BR") + "."
+        : "Obrigatório: escolha Final ou Parcial. O prazo de preenchimento terminou; respostas incompletas não impedem o cálculo final.";
     if (Number.isFinite(limite) && agora < limite) {
       calculationDeadlineTimer = setTimeout(function () {
         if (analysisWorkspace?.ambiente.id === ambiente.id) configurarTipoCalculo(prefixo, ambiente);
@@ -1757,9 +1757,10 @@
       linkedForm.dataset.ambiente = data.ambiente.id;
       configurarTipoCalculo("ami-linked", data.ambiente);
       var participacao = data.participacao;
-      $("ami-linked-analysis-summary").textContent = participacao.enviadas +
-        " respostas intrínsecas enviadas; " + data.respostas.filter(function (r) { return r.estatisticas?.exogeno; }).length +
-        " observações exógenas. Cada observação tem a mesma participação em seu escopo.";
+      var exogenas = data.respostas.filter(function (r) { return r.estatisticas?.exogeno; }).length;
+      $("ami-linked-analysis-summary").textContent = participacao.enviadas + (participacao.enviadas === 1 ? " resposta enviada" : " respostas enviadas") +
+        " do próprio julgamento e " + exogenas + (exogenas === 1 ? " observação exógena" : " observações exógenas") +
+        ". Em cada escopo, todas as observações têm o mesmo peso.";
       var salvarRanking = async function () {
         if (analysisSaving || analysisMode !== "edit") return null;
         var parcial = $("ami-linked-parcial").checked;
@@ -1805,7 +1806,7 @@
       var nome = escapeHtml(grupo.dimensao);
       var locais = data.analises.filter(a => a.consistente && a.estatisticas_analise?.dimensao === grupo.dimensao &&
         ["calculada", "homologada"].includes(a.status));
-      var local = grupo.criterios.length === 1 ? '<p class="form-help">Critério único. Peso local de 100%.</p>'
+      var local = grupo.criterios.length === 1 ? '<p class="form-help">Critério único: peso local de 100%.</p>'
         : '<label class="c-form-group">Análise local de ' + nome + '<select class="c-form-control" required data-global-local="' + nome + '">' +
           '<option value="">' + (locais.length ? 'Selecione a análise local' : 'Salve uma análise consistente neste grupo') + '</option>' +
           locais.map(a => '<option value="' + escapeHtml(a.id) + '">' + escapeHtml(a.nome + " · " + a.codigo) + '</option>').join("") +
@@ -1830,8 +1831,8 @@
       });
       $("ami-global-ahp-field").classList.toggle("is-hidden", manual);
       ahp.required = !manual;
-      $("ami-global-total").textContent = manual ? "Total informado: " + total.toLocaleString("pt-BR", {maximumFractionDigits: 8}) + "%. Total necessário: 100%."
-        : ahp.options.length <= 1 ? "Nenhum julgamento das dimensões desta matriz foi homologado." : "";
+      $("ami-global-total").textContent = manual ? "Total informado: " + total.toLocaleString("pt-BR", {maximumFractionDigits: 8}) +       "%. O total deve ser 100%."
+              : ahp.options.length <= 1 ? "Nenhum julgamento das dimensões desta matriz está homologado." : "";
     }
     form.oninput = syncSource;
     syncSource();
