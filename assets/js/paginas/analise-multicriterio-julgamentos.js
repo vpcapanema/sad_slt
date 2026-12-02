@@ -945,7 +945,7 @@
       var origem = r?.estatisticas?.exogeno;
       return '<tr' + (r ? '' : ' class="is-sem-resposta"') + '><td class="ami-stats-table__codigo">' + (r?.status === "enviada" ? '<strong>' + escapeHtml(codigoJulgador(r.id)) + '</strong>' : '\u2014') + '</td><td class="ami-stats-table__name"' + (origem ? ' title="' + escapeHtml("Origem: " + origem.origem_nome) + '"' : '') + '>' + escapeHtml(julgador.nome || "\u2014") + '</td><td class="ami-stats-table__name">' + escapeHtml(julgador.email) + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.instituicao || "\u2014") + '</td>' +
-        '<td' + SicardAhpStatus.atributo(julgador.situacao) + '>' + julgador.situacao + '</td>' +
+        '<td' + SicardAhpStatus.atributo(julgador.situacao) + '>' + escapeHtml(julgador.situacao) + '</td>' +
         (r && r.status === "enviada" ? '<td>' + fmtNumber(r.razao_consistencia) + '</td>' : vazio) +
         (r ? '<td>' + escapeHtml(deadlineLabel(r.iniciadoEm)) + '</td>' : vazio) +
         (r && r.enviadoEm ? '<td>' + escapeHtml(deadlineLabel(r.enviadoEm)) + '</td>' : vazio) + '</tr>';
@@ -1120,12 +1120,12 @@
     var vazio = '<td class="ami-cell-vazio"></td>';
     $(corpoId).innerHTML = julgadoresDoJulgamento(data).map(function (julgador) {
       var r = julgador.resposta, enviada = r && r.status === "enviada";
-      return '<tr' + (enviada ? '' : ' class="is-sem-resposta"') + '><td><input type="checkbox" ' + (enviada ? 'data-analysis-response="' + escapeHtml(r.id) + '" ' + (analysisResponseIds.has(String(r.id)) ? 'checked' : '') + (analysisMode !== 'edit' ? ' disabled' : '') : 'disabled title="Sem resposta enviada"') + '></td>' +
+      return '<tr' + (enviada ? '' : ' class="is-sem-resposta"') + '><td><input type="checkbox" ' + (enviada ? 'data-analysis-response="' + escapeHtml(r.id) + '" ' + (analysisResponseIds.has(String(r.id)) ? 'checked' : '') + (analysisMode !== 'edit' ? ' disabled' : '') :       'disabled title="Sem resposta enviada"') + ' aria-label="Incluir resposta de ' + escapeHtml(julgador.nome || "colaborador") + '"></td>' +
         '<td class="ami-stats-table__codigo">' + (enviada ? '<strong>' + escapeHtml(codigoJulgador(r.id)) + '</strong>' : '\u2014') + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.nome || "\u2014") + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.email) + '</td>' +
         '<td class="ami-stats-table__name">' + escapeHtml(julgador.instituicao || "\u2014") + '</td><td' +
-        SicardAhpStatus.atributo(julgador.situacao) + '>' + julgador.situacao + '</td>' +
+        SicardAhpStatus.atributo(julgador.situacao) + '>' + escapeHtml(julgador.situacao) + '</td>' +
         (enviada ? '<td>' + fmtNumber(r.razao_consistencia) + '</td>' : vazio) +
         (r ? '<td>' + escapeHtml(deadlineLabel(r.iniciadoEm)) + '</td>' : vazio) +
         (enviada ? '<td>' + escapeHtml(deadlineLabel(r.enviadoEm)) + '</td>' : vazio) + '</tr>';

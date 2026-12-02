@@ -89,17 +89,22 @@
 .ami-cell-vazio{background:repeating-linear-gradient(135deg,transparent,transparent 5px,rgba(0,0,0,.03) 5px,rgba(0,0,0,.03) 10px)}
 
 /* Larguras por tabela: cada uma tem o seu conjunto de colunas. */
+/* Colunas: Codigo | Nome | E-mail | Instituicao | Situacao | RC | Inicio | Envio. */
 .ami-table--julgadores{min-width:56rem}
-.ami-table--julgadores th:nth-child(1),.ami-table--julgadores td:nth-child(1){width:15rem;min-width:15rem}
-.ami-table--julgadores th:nth-child(2),.ami-table--julgadores td:nth-child(2){width:16rem;min-width:16rem}
-.ami-table--julgadores th:nth-child(3),.ami-table--julgadores td:nth-child(3){width:11rem;min-width:11rem}
-.ami-table--julgadores th:nth-child(n+4),.ami-table--julgadores td:nth-child(n+4){width:7rem;min-width:7rem}
+.ami-table--julgadores th:nth-child(1),.ami-table--julgadores td:nth-child(1){width:5.5rem;min-width:5.5rem;text-align:center}
+.ami-table--julgadores th:nth-child(2),.ami-table--julgadores td:nth-child(2){width:15rem;min-width:15rem}
+.ami-table--julgadores th:nth-child(3),.ami-table--julgadores td:nth-child(3){width:16rem;min-width:16rem}
+.ami-table--julgadores th:nth-child(4),.ami-table--julgadores td:nth-child(4){width:11rem;min-width:11rem}
+.ami-table--julgadores th:nth-child(n+5),.ami-table--julgadores td:nth-child(n+5){width:7rem;min-width:7rem}
 
-.ami-table--respostas{min-width:56rem}
-.ami-table--respostas th:nth-child(1),.ami-table--respostas td:nth-child(1){width:5.5rem;min-width:5.5rem}
-.ami-table--respostas th:nth-child(2),.ami-table--respostas td:nth-child(2){width:15rem;min-width:15rem}
-.ami-table--respostas th:nth-child(3),.ami-table--respostas td:nth-child(3){width:16rem;min-width:16rem}
-.ami-table--respostas th:nth-child(n+4),.ami-table--respostas td:nth-child(n+4){width:7rem;min-width:7rem}
+/* Colunas: Incluir | Codigo | Nome | E-mail | Instituicao | Situacao | RC | Inicio | Envio.
+   Restrito as tabelas de analise: a tabela principal (.ami-table--database) tem larguras proprias em analise-multicriterio-tabela.css. */
+.ami-stats-table.ami-table--respostas{min-width:56rem}
+.ami-stats-table.ami-table--respostas th:nth-child(1),.ami-stats-table.ami-table--respostas td:nth-child(1){width:4.5rem;min-width:4.5rem}
+.ami-stats-table.ami-table--respostas th:nth-child(2),.ami-stats-table.ami-table--respostas td:nth-child(2){width:5.5rem;min-width:5.5rem;text-align:center}
+.ami-stats-table.ami-table--respostas th:nth-child(3),.ami-stats-table.ami-table--respostas td:nth-child(3){width:15rem;min-width:15rem}
+.ami-stats-table.ami-table--respostas th:nth-child(4),.ami-stats-table.ami-table--respostas td:nth-child(4){width:16rem;min-width:16rem}
+.ami-stats-table.ami-table--respostas th:nth-child(n+5),.ami-stats-table.ami-table--respostas td:nth-child(n+5){width:7rem;min-width:7rem}
 
 /* Tabela dos indices: largura repartida entre as colunas, sem rolagem lateral
    por causa de um julgador a mais. */

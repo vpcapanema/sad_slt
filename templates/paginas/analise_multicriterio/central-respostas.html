@@ -12,8 +12,8 @@
   <link rel="stylesheet" href="/assets/css/ahp-collab-analytics.css">
   <link rel="stylesheet" href="/assets/css/ahp-collab-explorer.css">
   <link rel="stylesheet" href="/assets/css/ahp-collab-rounds.css?v=20261126-cursor">
-  <link rel="stylesheet" href="/assets/css/analise-multicriterio.css?v=20261201-sem-sombreado">
-  <link rel="stylesheet" href="/assets/css/analise-multicriterio-tabela.css?v=20261126-cursor">
+  <link rel="stylesheet" href="/assets/css/analise-multicriterio.css?v=20261202-colunas-codigo">
+  <link rel="stylesheet" href="/assets/css/analise-multicriterio-tabela.css?v=20261202-colunas-codigo">
   <link rel="stylesheet" href="/assets/css/central-respostas-layout.css?v=20261202-globais12">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio-modal.css?v=20260819-modal5">
   <link rel="stylesheet" href="/assets/css/mad-filter-standard.css?v=20260820-1">
@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="/assets/css/paginas/ami-espaco-secoes.css?v=20261202-comparacao-exogena">
   {% endif %}
   {% if modo_pagina == 'julgamentos' %}<link rel="stylesheet" href="/assets/css/paginas/sicard-standard-pages.css?v=20261126-padrao-status">{% endif %}
-  {% if modo_pagina == 'julgamentos' %}<link rel="stylesheet" href="/assets/css/paginas/central-respostas-padrao.css?v=20261202-textos-codigos">{% endif %}
+  {% if modo_pagina == 'julgamentos' %}<link rel="stylesheet" href="/assets/css/paginas/central-respostas-padrao.css?v=20261202-caixa-frase">{% endif %}
   {% if modo_pagina in ['espaco', 'julgamentos'] %}<link rel="stylesheet" href="/assets/css/paginas/ami-responsivo.css?v=20261126-iniciais-grupos">{% endif %}
   <link rel="stylesheet" href="/assets/css/paginas/ami-contextualizacao.css?v=20261126-contextos-ahp">
 {% endblock %}
@@ -75,7 +75,7 @@
         <div class="ahp-section-body">
           <p class="ami-section-intro">Prepare os convites individuais e acompanhe a participação dos colaboradores, do envio do e-mail ao recebimento das respostas.</p>
           <section class="secao-ami-subcard ahp-subcard">
-            <div class="ahp-subsection-title"><span class="ahp-subsection-num">1</span><span>Mensagem de email e notificação</span></div>
+            <div class="ahp-subsection-title"><span class="ahp-subsection-num">1</span><span>Mensagem de e-mail e notificação</span></div>
             <div class="ahp-section-body">
           <p class="ami-section-intro">Prepare o assunto e o conteúdo do convite e confira a mensagem destinada a cada colaborador. O SICARD inclui o link de acesso ao formulário no e-mail.</p>
           <label class="c-form-group">Prévia do convite por colaborador<select id="ami-email-preview-recipient" class="c-form-control"></select></label>
@@ -85,7 +85,7 @@
             <label class="c-form-group" for="ami-email-subject">Assunto<input id="ami-email-subject" class="c-form-control" type="text" maxlength="200" autocomplete="off"><span class="form-help">Assunto sugerido pelo SICARD e editável para o próximo envio.</span></label>
           </div>
           <div class="ami-email-content-grid">
-            <div class="c-form-group ami-email-message-field"><label id="ami-email-template-label" class="c-form-label" for="ami-email-template"><i class="fas fa-envelope-open-text"></i> Mensagem aos colaboradores</label>
+            <div class="c-form-group ami-email-message-field"><label id="ami-email-template-label" class="c-form-label" for="ami-email-template"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Mensagem aos colaboradores</label>
               <div class="ami-email-editor-container"><textarea id="ami-email-template" class="c-form-control collab-email-template ami-email-message-part" maxlength="50000" aria-label="Mensagem antes do link do formulário" aria-describedby="ami-email-message-help"></textarea>
                 <a id="ami-email-editor-link" class="ami-email-protected-link" href="#" target="_blank" rel="noopener" aria-label="Abrir formulário público do julgamento">Carregando link do formulário…</a>
                 <textarea id="ami-email-template-after" class="c-form-control collab-email-template ami-email-message-part" maxlength="50000" aria-label="Mensagem depois do link do formulário" aria-describedby="ami-email-message-help"></textarea>
@@ -250,5 +250,5 @@
   <script src="/assets/js/matriz-criterios-arquivo.js?v=20261009"></script>
   <script src="/assets/js/matrizes-criterios.js?v=20261126-contextos-ahp"></script>
   <script src="/assets/js/saaty-selector-color.js?v=20261103-1"></script>
-  <script src="/assets/js/paginas/analise-multicriterio-julgamentos.js?v=20261202-textos-codigos"></script>
+  <script src="/assets/js/paginas/analise-multicriterio-julgamentos.js?v=20261202-auditoria"></script>
 {% endblock %}

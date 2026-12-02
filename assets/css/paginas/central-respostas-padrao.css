@@ -1,9 +1,11 @@
 /* Final scope for analytical panels: the same scale as Julgamentos Realizados. */
 .sicard-standard-page.ami-page .ami-main :is(.ahp-section-label, .ahp-subsection-title, .ami-eyebrow,
-  .ahp-metric-card__label, .ami-metric-card__label, .ami-metric-help h4, .ami-pane-title,
-  .admin-table th, .ami-matrix tbody td.ami-stats-table__name) {
+  .ahp-metric-card__label, .ahp-metric-card__sub, .ami-metric-card__label, .ami-metric-help h4, .ami-pane-title,
+  .admin-table th, .ami-matrix tbody td.ami-stats-table__name, .ami-pair-bars__end) {
   text-transform: none; letter-spacing: normal;
 }
+/* A regra de analise-multicriterio.css que impoe caixa alta usa o id do espaco analitico; repetimos o escopo para vencer. */
+.sicard-standard-page.ami-page #ami-analysis-workspace .ami-matrix tbody td.ami-stats-table__name { text-transform: none; }
 .sicard-standard-page.ami-page #ami-analysis-workspace .ami-analysis-config {
   min-width: 0; margin: 0 0 8px; padding: 1rem;
   border: 1px solid var(--pli-border); border-radius: 8px; background: #fff;
