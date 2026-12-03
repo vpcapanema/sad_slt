@@ -2228,6 +2228,13 @@ def test_csv_pareado_identifica_etapa_unica_e_participantes_sem_resposta():
     ]
 
 
+def test_csv_grava_numeros_que_o_excel_reconhece_e_protege_textos():
+    from api.services import relatorio_pesos_globais_csv as planilha
+    assert planilha._num(-1e-17) == "0,0000", "RC com zero negativo de arredondamento"
+    assert [planilha._seguro(v) for v in ("0,0000", "-2,5000", "=SOMA(A1)", "-Nome", "+1")] == [
+        "0,0000", "-2,5000", "'=SOMA(A1)", "'-Nome", "'+1"]
+
+
 def _cenario_exogenos(monkeypatch, modo_origem="duas_etapas"):
     _emissoes_pdf_falsas(monkeypatch)
     from api.services import julgadores_exogenos

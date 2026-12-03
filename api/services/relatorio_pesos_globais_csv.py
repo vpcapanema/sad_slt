@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import math
+import re
 from typing import Any
 
 from api.services import julgadores_exogenos
@@ -39,15 +40,23 @@ def _num(valor, casas: int = 4) -> str:
     if valor is None:
         return ""
     valor = float(valor)
-    return f"{valor:.{casas}f}".replace(".", ",") if math.isfinite(valor) else ""
+    if not math.isfinite(valor):
+        return ""
+    # Somar 0.0 converte o zero negativo do arredondamento (RC de -1e-17, por exemplo) em zero.
+    return f"{round(valor, casas) + 0.0:.{casas}f}".replace(".", ",")
 
 
 def _pct(valor) -> str:
     return "" if valor is None else _num(float(valor) * 100)
 
 
+_NUMERO = re.compile(r"-?\d+(?:,\d+)?")
+
+
 def _seguro(valor) -> str:
     texto = "" if valor is None else str(valor)
+    if _NUMERO.fullmatch(texto):
+        return texto
     return "'" + texto if texto[:1] in ("=", "+", "-", "@") else texto
 
 
