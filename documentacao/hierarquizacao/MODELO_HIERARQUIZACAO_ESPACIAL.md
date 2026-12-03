@@ -63,7 +63,7 @@ consolidados e os pesos resultantes de cada dimensão e critério, sem detalhar
 as notas de cada julgador por par. Cada emissão recebe identificação sequencial
 própria, com séries independentes RP-000001 para relatórios parciais e RF-000001
 para finais, registrada no banco e impressa no PDF. O arquivo CSV da análise,
-em tabela única com uma linha por julgador e par, compartilha as mesmas séries:
+em tabela única com uma linha por julgador e uma coluna por par, compartilha as mesmas séries:
 cada exportação recebe número próprio, registrado com o formato do arquivo
 (PDF ou CSV) e repetido na coluna "Código do relatório". A classificação considera
 a fotografia da análise, não sua situação de homologação. Uma falha de geração

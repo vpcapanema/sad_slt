@@ -2150,9 +2150,9 @@ def _linhas_csv(conteudo: bytes) -> list[dict[str, str]]:
     texto = conteudo.decode("utf-8")
     assert texto.startswith("\ufeff")
     leitor = modulo_csv.DictReader(io.StringIO(texto[1:]), delimiter=";")
-    assert leitor.fieldnames == planilha.COLUNAS
+    assert leitor.fieldnames[:len(planilha.COLUNAS_FIXAS)] == planilha.COLUNAS_FIXAS
     linhas = list(leitor)
-    assert all(None not in linha and len(linha) == len(planilha.COLUNAS) for linha in linhas)
+    assert all(None not in linha and len(linha) == len(leitor.fieldnames) for linha in linhas)
     return linhas
 
 
@@ -2160,7 +2160,7 @@ def _campos(linha, *colunas):
     return [linha[coluna] for coluna in colunas]
 
 
-def test_csv_do_ranking_coletivo_e_tabela_unica_por_julgador_e_par(monkeypatch):
+def test_csv_do_ranking_coletivo_tem_uma_linha_por_julgador_e_uma_coluna_por_par(monkeypatch):
     _ranking_parcial_de_duas_respostas(monkeypatch)
     monkeypatch.setattr(service.repo, "list_respostas", lambda _: [
         *service.analise_repo.get_by_id(CONFIG_ID)["estatisticas_analise"]["respostas_snapshot"],
@@ -2176,30 +2176,37 @@ def test_csv_do_ranking_coletivo_e_tabela_unica_por_julgador_e_par(monkeypatch):
     assert {linha["Código do relatório"] for linha in linhas} == {"RP-000001"}
     assert {linha["Julgamento"] for linha in linhas} == {"Workshop PLI-SP 2050 (JUL-1)"}
     assert {linha["Medida de tendência central"] for linha in linhas} == {"Média geométrica dos índices"}
-    assert [_campos(l, "Código do julgador", "Etapa do par", "Dimensão", "Elemento 1", "Elemento 2", "Índice do julgador")
-            for l in linhas] == [
-        ["J1", "Dimensões", "", "Financeira", "Social", "3,0000"],
-        ["J2", "Dimensões", "", "Financeira", "Social", "0,3333"],
-        ["J1", "Critérios", "Financeira", "Custo", "Prazo", "3,0000"],
-        ["J2", "Critérios", "Financeira", "Custo", "Prazo", "5,0000"],
-        ["", "", "", "", "", ""],
-        ["", "", "", "", "", ""],
+    from api.services import relatorio_pesos_globais_csv as planilha
+    dimensoes, custo_prazo = "Dimensões · Par 1: Financeira × Social", "Critérios de Financeira · Par 1: Custo × Prazo"
+    texto = resposta.content.decode("utf-8")
+    assert texto[1:].split("\r\n", 1)[0].split(";")[len(planilha.COLUNAS_FIXAS):] == [
+        dimensoes, custo_prazo, "RC: Dimensões", "RC: Critérios de Financeira",
+        "Peso da dimensão: Financeira (%)", "Peso da dimensão: Social (%)", "Peso local do critério: Custo (%)",
+        "Peso local do critério: Prazo (%)", "Peso local do critério: Acesso (%)"]
+    assert [_campos(l, "Tipo de linha", "Código do julgador", "Nome", dimensoes, custo_prazo) for l in linhas] == [
+        ["Julgador", "J1", "Ana", "3,0000", "3,0000"],
+        ["Julgador", "J2", "Bia", "0,3333", "5,0000"],
+        ["Julgador", "", "Paulo", "", ""],
+        ["Julgador", "", "", "", ""],
+        ["Agregação", "", "Média aritmética", "1,6667", "4,0000"],
+        ["Agregação", "", "Média geométrica", "1,0000", "3,8730"],
+        ["Agregação", "", "Mediana", "1,6667", "4,0000"],
+        ["Agregação", "", "Moda", "1,6667", "4,0000"],
+        ["Agregação", "", "Mínimo", "0,3333", "3,0000"],
+        ["Agregação", "", "Máximo", "3,0000", "5,0000"],
+        ["Agregação", "", "Valor aplicado", "1,0000", "3,8730"],
     ]
-    dimensao, criterio = linhas[0], linhas[2]
-    assert _campos(dimensao, "Média aritmética", "Média geométrica", "Mínimo", "Máximo", "Valor aplicado") == [
-        "1,6667", "1,0000", "0,3333", "3,0000", "1,0000"]
-    assert _campos(dimensao, "RC individual da matriz", "RC da matriz agregada", "Situação da matriz agregada",
-                   "Peso agregado do elemento 1 (%)", "Peso agregado do elemento 2 (%)") == [
-        "0,0000", "0,0000", "Consistente", "50,0000", "50,0000"]
-    assert criterio["Valor aplicado"] == "3,8730" and criterio["Peso agregado do elemento 1 (%)"] == "79,4787"
-    assert not any(l["Elemento 1"] == "Acesso" for l in linhas), "Critério único não tem par"
+    assert _campos(linhas[0], "RC: Dimensões", "Peso da dimensão: Financeira (%)", "Peso local do critério: Custo (%)",
+                   "Peso local do critério: Acesso (%)") == ["0,0000", "75,0000", "75,0000", "100,0000"]
+    assert _campos(linhas[-1], "RC: Dimensões", "Peso da dimensão: Financeira (%)", "Peso da dimensão: Social (%)",
+                   "Peso local do critério: Custo (%)") == ["0,0000", "50,0000", "50,0000", "79,4787"]
     assert [_campos(l, "Nome", "Instituição", "Situação da resposta", "Etapa das dimensões", "Etapa dos critérios",
-                    "Incluído no cálculo") for l in (linhas[0], linhas[4], linhas[5])] == [
+                    "Incluído no cálculo") for l in (linhas[0], linhas[2], linhas[3])] == [
         ["Ana", "", "Enviada", "Concluída", "Concluída", "Sim"],
         ["Paulo", "DER", "Em preenchimento", "Concluída", "Em andamento", "Não"],
         ["", "", "Não iniciada", "Não iniciada", "Não iniciada", "Não"],
     ]
-    assert linhas[5]["E-mail"] == "c@x.gov.br"
+    assert linhas[3]["E-mail"] == "c@x.gov.br"
 
 
 def test_csv_pareado_identifica_etapa_unica_e_participantes_sem_resposta():
@@ -2217,15 +2224,18 @@ def test_csv_pareado_identifica_etapa_unica_e_participantes_sem_resposta():
     linhas = _linhas_csv(planilha.csv_pareado(analise, ambiente, [ana], respostas_atuais=[ana, pendente], inscricoes=[],
                                               codigo="RF-000009"))
     assert {linha["Código do relatório"] for linha in linhas} == {"RF-000009"}
+    par = "Dimensões · Par 1: Social × =Financeira"
     assert [_campos(l, "Código do julgador", "Nome", "Instituição", "Situação da resposta", "Etapa das dimensões",
-                    "Etapa dos critérios", "Incluído no cálculo", "Etapa do par") for l in linhas] == [
-        ["J1", "Ana", "SEMIL", "Enviada", "Concluída", "Não se aplica", "Sim", "Dimensões"],
-        ["", "Paulo", "DER", "Em preenchimento", "Em andamento", "Não se aplica", "Não", ""],
-        ["", "", "", "Não iniciada", "Não iniciada", "Não se aplica", "Não", ""],
+                    "Etapa dos critérios", "Incluído no cálculo") for l in linhas[:3]] == [
+        ["J1", "Ana", "SEMIL", "Enviada", "Concluída", "Não se aplica", "Sim"],
+        ["", "Paulo", "DER", "Em preenchimento", "Em andamento", "Não se aplica", "Não"],
+        ["", "", "", "Não iniciada", "Não iniciada", "Não se aplica", "Não"],
     ]
-    assert _campos(linhas[0], "Par", "Elemento 1", "Elemento 2", "Índice do julgador", "Valor aplicado",
-                   "Peso agregado do elemento 1 (%)", "Peso agregado do elemento 2 (%)") == [
-        "Par 1", "Social", "'=Financeira", "3,0000", "0,3333", "25,0000", "75,0000"]
+    assert [_campos(l, "Nome", par, "Peso da dimensão: Social (%)") for l in linhas] == [
+        ["Ana", "3,0000", "75,0000"], ["Paulo", "", ""], ["", "", ""],
+        *[[nome, "3,0000", ""] for nome in ("Média aritmética", "Média geométrica", "Mediana", "Moda", "Mínimo", "Máximo")],
+        ["Valor aplicado", "0,3333", "25,0000"],
+    ]
 
 
 def _cenario_exogenos(monkeypatch, modo_origem="duas_etapas"):
@@ -2451,12 +2461,16 @@ def test_calculo_e_pdf_admitem_somente_exogenos_com_coortes_distintas(monkeypatc
     monkeypatch.setattr(repo, "list_respostas", lambda _: respostas)
     linhas = _linhas_csv(service.relatorio_csv_analise(AMBIENTE_ID)[1])
     assert {linha["Código do relatório"] for linha in linhas} == {"RF-000002"}, "CSV consome a numeração após o PDF"
+    par_dimensoes, par_criterios = "Dimensões · Par 1: Financeira × Social", "Critérios de Financeira · Par 1: Custo × Prazo"
     assert [_campos(l, "Código do julgador", "Nome", "Instituição", "Tipo de julgador", "Julgamento de origem",
-                    "Etapa das dimensões", "Etapa dos critérios", "Incluído no cálculo", "Etapa do par") for l in linhas[:2]] == [
-        ["JE2", "Especialista exógeno", "Instituição de origem", "Exógeno", "Origem", "Concluída", "Não participa", "Sim", "Dimensões"],
-        ["JE3", "Especialista exógeno", "Instituição de origem", "Exógeno", "Origem", "Não participa", "Concluída", "Sim", "Critérios"],
+                    "Etapa das dimensões", "Etapa dos critérios", "Incluído no cálculo") for l in linhas[:2]] == [
+        ["JE2", "Especialista exógeno", "Instituição de origem", "Exógeno", "Origem", "Concluída", "Não participa", "Sim"],
+        ["JE3", "Especialista exógeno", "Instituição de origem", "Exógeno", "Origem", "Não participa", "Concluída", "Sim"],
     ]
-    assert len(linhas) == 3 and _campos(linhas[2], "E-mail", "Situação da resposta", "Par") == ["interno@x.gov.br", "Não iniciada", ""]
+    assert [bool(l[par_dimensoes]) for l in linhas[:2]] == [True, False]
+    assert [bool(l[par_criterios]) for l in linhas[:2]] == [False, True]
+    assert len(linhas) == 3 + 7
+    assert _campos(linhas[2], "E-mail", "Situação da resposta", par_dimensoes) == ["interno@x.gov.br", "Não iniciada", ""]
     from api.services import relatorio_pesos_globais_pdf as relatorio
     from reportlab.pdfgen.canvas import Canvas
 

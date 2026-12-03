@@ -133,26 +133,34 @@ Julgamentos de dimensões identificam os itens pelo código DM.
 
 O botão **Baixar CSV**, ao lado do relatório PDF, obtém do servidor
 (`/api/ahp/comparacao-colaborativa/analises/{id}/relatorio.csv`) uma tabela
-única, com um cabeçalho e uma linha por julgador e par, na mesma fotografia de
-respostas do PDF, pronta para filtros e tabelas dinâmicas. Colunas:
+única, com um cabeçalho, uma linha por julgador do julgamento e uma coluna por
+par comparado, na mesma fotografia de respostas do PDF, pronta para filtros e
+tabelas dinâmicas. Colunas:
 
 - identificação: código do relatório, julgamento, análise, tipo de cálculo e
   medida de tendência central. Cada exportação consome a numeração RP (parcial)
   ou RF (final) do PDF e é registrada em `ahp.comparacao_colaborativa_relatorio`
   com `formato = 'csv'` (migração `196_formato_relatorios_ahp.sql`);
-- julgador: código, nome, e-mail, instituição, tipo (intrínseco ou exógeno),
-  julgamento de origem, situação da resposta, situação nas etapas de dimensões
-  e de critérios e inclusão no cálculo;
-- par: etapa (dimensões ou critérios), dimensão, número do par, elementos 1 e 2,
-  índice do julgador e RC individual da matriz correspondente;
-- agregação do par: média aritmética, média geométrica, mediana, moda, mínimo,
-  máximo e valor aplicado pela medida da análise;
-- matriz agregada: RC, situação de consistência e pesos agregados dos dois elementos.
+- julgador: tipo de linha, código, nome, e-mail, instituição, tipo (intrínseco
+  ou exógeno), julgamento de origem, situação da resposta, situação nas etapas de
+  dimensões e de critérios e inclusão no cálculo;
+- pares: uma coluna por par, identificada pela matriz (dimensões ou critérios de
+  cada dimensão), pelo número do par e pelos dois elementos, com o índice dado
+  pelo julgador;
+- consistência: uma coluna de RC por matriz com dois ou mais elementos;
+- pesos: uma coluna por elemento de cada matriz, com o peso derivado da matriz
+  do julgador.
 
-Participantes que não entraram no cálculo (respostas em preenchimento e
-convidados ou inscritos sem resposta) ocupam uma linha cada, com as colunas do
-par vazias. Critério único na dimensão não gera par. Análises de etapa única
-(somente critérios ou somente dimensões) usam as mesmas colunas. Na composição
+Todos os julgadores do julgamento ocupam uma linha, independentemente da
+situação da resposta: os incluídos no cálculo, as demais respostas e os
+convidados ou inscritos sem resposta. Fora do cálculo, os índices só são
+preenchidos quando a etapa correspondente está concluída. As últimas linhas,
+com tipo de linha “Agregação”, trazem por par a média aritmética, a média
+geométrica, a mediana, a moda, o mínimo e o máximo dos índices incluídos no
+cálculo e, na linha “Valor aplicado”, o índice da matriz agregada pela medida
+da análise, o RC e os pesos agregados. Critério único na dimensão não gera
+par; seu peso local é 100%. Análises de etapa única
+(somente critérios ou somente dimensões) seguem a mesma estrutura. Na composição
 manual por grupos, sem respostas associadas ao cálculo, o botão exporta todas as
 linhas da tabela exibida. O arquivo usa ponto e vírgula, decimal com vírgula e
 UTF-8 com BOM; textos iniciados por operadores de fórmula são protegidos.
