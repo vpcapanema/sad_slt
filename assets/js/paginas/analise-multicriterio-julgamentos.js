@@ -537,10 +537,12 @@
         });
       }, { root: plot, rootMargin: margem + "px 0px" });
       observadoresLotesPares.set(plot, observador);
+      // Os lotes ja visiveis sao preenchidos agora, sem esperar o observador, para nao piscar. As
+      // posicoes sao lidas antes de qualquer preenchimento para nao forcar um layout por lote.
+      var visiveis = new Set(lotes.filter(function (lote) { return lote.dataset.lote && lote.getBoundingClientRect().top < limite; }));
       lotes.forEach(function (lote) {
         if (!lote.dataset.lote) return;
-        // Os lotes ja visiveis sao preenchidos agora, sem esperar o observador, para nao piscar.
-        if (lote.getBoundingClientRect().top < limite) preencher(lote);
+        if (visiveis.has(lote)) preencher(lote);
         else observador.observe(lote);
       });
     })();
@@ -721,7 +723,7 @@
     $(I.tabela).innerHTML = pairsTable(pairs, selectedJudgeId, ctx);
     if (modo === "espaco") addTableLabel($(I.tabela).querySelector("table"), "Tabela dos índices de importância de Saaty por par de " + ctx.itens);
     $(I.grafico).innerHTML = '<div class="ami-chart-stack"><p class="ami-table-label ami-chart-label">' + escapeHtml(tituloGraficoPares(pairs, selectedJudgeId, ctx)) + '</p>' +
-      '<div class="ami-chart-card" id="' + I.plot + '" role="region" aria-label="Pares de ' + ctx.itens + ' do gráfico" tabindex="0"></div>' + legendaEscalaSaaty(I.escala, ctx.sigla) +
+      '<div class="ami-chart-card" id="' + I.plot + '" role="region" aria-label="Pares de ' + ctx.itens + ' do gráfico" tabindex="0" data-mutacoes-sem-tabela></div>' + legendaEscalaSaaty(I.escala, ctx.sigla) +
       '<div class="admin-table-footer ami-chart-footer"><nav id="' + I.pag + '" class="admin-pagination" aria-label="Paginar pares do gr\u00e1fico"></nav><p id="' + I.resumo + '" class="admin-table-summary" aria-live="polite"></p></div></div>';
     SLTAnalysisTable($(I.tabela).querySelector("table"), ambiente);
     agruparColunasPares($(I.tabela).querySelector("table"), ctx.ocultos);
@@ -3326,6 +3328,10 @@
     });
     createViewButton();
     setupEnvironmentFilters();
+    // Faces usadas pela area de analise: baixadas ao carregar a pagina, e nao quando a area abre,
+    // o que obrigava o navegador a refazer o layout da pagina inteira ao chegarem.
+    if (document.fonts && document.fonts.load) ["400 1em Roboto", "500 1em Roboto", "500 1em Montserrat", "600 1em Montserrat", "700 1em Montserrat"]
+      .forEach(function (face) { document.fonts.load(face).catch(function () {}); });
     if (modo === "julgamentos") {
       api(ambientesSourceUrl).then(function (values) {
         respostasCentral = values;

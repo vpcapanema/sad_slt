@@ -123,14 +123,12 @@
     table.parentElement.style.overflowX = table.parentElement.scrollWidth > table.parentElement.clientWidth ? 'auto' : 'hidden';
   }
   let scheduled = false;
-  // Only mutations that touch a table (or a container holding one) can change column widths; content
-  // drawn elsewhere, such as charts filled on scroll, must not refit every table on the page.
-  const touchesTable = node => {
-    const element = node && (node.nodeType === 1 ? node : node.parentElement);
-    return Boolean(element && (element.closest('table') || element.querySelector('table')));
+  // Areas marked with data-mutacoes-sem-tabela (charts filled on scroll, for instance) hold no tables
+  // and do not change column widths; their mutations must not refit every table on the page.
+  const relevant = record => {
+    const element = record.target && (record.target.nodeType === 1 ? record.target : record.target.parentElement);
+    return !(element && element.closest('[data-mutacoes-sem-tabela]'));
   };
-  const relevant = record => touchesTable(record.target)
-    || [...record.addedNodes, ...record.removedNodes].some(node => node.nodeType === 1 && (node.matches('table') || node.querySelector('table')));
   const observer = new MutationObserver(records => { if (records.some(relevant)) schedule(); });
   function schedule() {
     if (scheduled) return; scheduled = true;

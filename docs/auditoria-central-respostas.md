@@ -183,7 +183,16 @@ dos 48 mil nós da área: cada julgador ocupa cerca de 35 nós na régua.
 - Os gráficos de pares montam as linhas em lotes de 8 julgadores; somente os lotes
   próximos da área visível do cartão recebem conteúdo, e os demais reservam a
   altura exata das linhas, sem alterar o desenho nem a rolagem.
-- `table-labels.js` e `table-smart-widths.js` ignoram mutações que não envolvem
-  tabelas ou rótulos de tabela.
+- `table-labels.js` e `table-smart-widths.js` ignoram as mutações dentro de áreas
+  marcadas com `data-mutacoes-sem-tabela` (os cartões dos gráficos de pares), que não
+  contêm tabelas; nas demais áreas o comportamento é o mesmo de antes.
+- A página da Central carrega ao abrir as variações de Roboto e Montserrat usadas
+  pela área de análise.
 - Nome e tipo dos autores das análises ficam em cache por 10 minutos, evitando uma
   conexão nova com o SIGMA a cada abertura.
+
+Resultado medido em produção, do clique em Visualizar até a área pronta, no mesmo
+julgamento: 4,9 s antes das mudanças e cerca de 2,3 s depois, com 9 mil nós na
+página em vez de 49 mil. O restante vem sobretudo do primeiro cálculo de estilo e
+layout da área e do ajuste das 28 tabelas por `table-labels.js` e
+`table-smart-widths.js` (cerca de 0,6 s).
