@@ -37,6 +37,8 @@
 .ami-pair-bars__row.is-hl{background:#eef4fa;box-shadow:inset 3px 0 0 var(--pli-blue)}
 .ami-pair-bars__label{overflow:hidden;color:var(--pli-deep);font-size:.66rem;font-weight:700;text-align:right;text-overflow:ellipsis;white-space:nowrap}
 .ami-pair-bars__plot{position:relative;display:grid;gap:.12rem;padding:.15rem 0}
+/* Lote de linhas montado sob demanda: mesma grade e espacamento do plot, sem alterar a posicao das linhas. */
+.ami-pair-bars__lote{display:grid;gap:inherit;min-width:0}
 .ami-pair-bars__ref{position:absolute;top:0;bottom:0;width:1px;background:#9fb0bd}
 .ami-pair-bars__bar{position:relative;display:flex;align-items:center;justify-content:flex-end;height:.78rem;padding-right:.3rem;border-radius:0 3px 3px 0;color:#fff;font-size:.58rem;cursor:pointer;transition:filter .12s ease}
 .ami-pair-bars__bar b{font-variant-numeric:tabular-nums;text-shadow:0 1px 2px rgba(0,0,0,.35)}

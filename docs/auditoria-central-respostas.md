@@ -169,3 +169,21 @@ No PDF do ranking coletivo, a seção 4 apresenta 4.1 Ranking das dimensões,
 4.2 Ranking dos critérios em cada dimensão e 4.3 Ranking global dos critérios.
 Critérios únicos na dimensão são indicados, com nota de que o peso global é
 igual ao peso da dimensão.
+
+## Tempo de abertura da área de análise — 03/12/2026
+
+Medição em produção (julgamento em duas etapas, 56 observações): a área levava de
+2,5 a 3,3 s para ficar pronta. A resposta de `/espaco-analitico` tinha 7,1 MB, dos
+quais 4,2 MB eram as fotografias das respostas (`respostas_snapshot`) de cada
+análise, usadas apenas pelo PDF e pelo CSV. Os gráficos de pares geravam 42 mil
+dos 48 mil nós da área: cada julgador ocupa cerca de 35 nós na régua.
+
+- A listagem de análises deixa de trazer `respostas_snapshot`; o PDF e o CSV
+  continuam lendo a análise completa.
+- Os gráficos de pares montam as linhas em lotes de 8 julgadores; somente os lotes
+  próximos da área visível do cartão recebem conteúdo, e os demais reservam a
+  altura exata das linhas, sem alterar o desenho nem a rolagem.
+- `table-labels.js` e `table-smart-widths.js` ignoram mutações que não envolvem
+  tabelas ou rótulos de tabela.
+- Nome e tipo dos autores das análises ficam em cache por 10 minutos, evitando uma
+  conexão nova com o SIGMA a cada abertura.

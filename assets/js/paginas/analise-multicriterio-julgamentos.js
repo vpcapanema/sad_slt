@@ -454,7 +454,7 @@
     });
     return melhor;
   }
-  function analysisPairBars(todosPares, destaque, recorte, ctx) {
+  function analysisPairBars(todosPares, destaque, recorte, ctx, lotesPendentes) {
     var S = ctx.sigla;
     var cores = judgeColors(todosPares), pairs = recorte || paresDoJulgador(todosPares, destaque);
     if (!paresDoJulgador(todosPares, destaque).length) return '<p class="ami-empty">Sem respostas enviadas para o gr\u00e1fico.</p>';
@@ -477,11 +477,73 @@
         }).join("");
         var regua = '<div class="saaty-scale ami-pair-bars__ruler" aria-valuemin="0" aria-valuemax="8" aria-valuenow="' + indice + '"><div class="saaty-arrow"></div><div class="saaty-rail">' + graduacoes + '<div class="saaty-handle" style="left:' + (indice / 8 * 100).toFixed(2) + '%"></div></div></div>';
         return '<div class="ami-pair-bars__line" data-judge="' + escapeHtml(julgador.id) + '" title="' + escapeHtml(descricao) + '" aria-label="' + escapeHtml(descricao) + '"><strong class="ami-pair-bars__judge-code" aria-hidden="true"' + (destaque ? '' : ' data-judge-open="' + escapeHtml(julgador.id) + '"') + '>' + codigoJulgador + '</strong><span class="ami-pair-bars__end is-a" aria-hidden="true">' + S + ' 1</span>' + regua + '<span class="ami-pair-bars__end is-b" aria-hidden="true">' + S + ' 2</span></div>';
-      }).join("");
+      }).filter(Boolean);
       var rotulo = pair.criterio_a + " \u00d7 " + pair.criterio_b, codigo = codigoPar(pair, todosPares);
-      return '<div class="ami-pair-bars__row" data-pair="' + pair.i + '-' + pair.j + '" role="button" tabindex="0" aria-label="' + escapeHtml("Selecionar " + codigo + ": " + rotulo) + '"><div class="ami-pair-bars__head">' + escapeHtml(codigo + " · " + rotulo) + '</div><div class="ami-pair-bars__plot">' + trilhas + '</div></div>';
+      return '<div class="ami-pair-bars__row" data-pair="' + pair.i + '-' + pair.j + '" role="button" tabindex="0" aria-label="' + escapeHtml("Selecionar " + codigo + ": " + rotulo) + '"><div class="ami-pair-bars__head">' + escapeHtml(codigo + " · " + rotulo) + '</div><div class="ami-pair-bars__plot">' + lotesDeLinhas(trilhas, lotesPendentes) + '</div></div>';
     }).join("");
     return '<figure class="ami-pair-bars" data-selecionavel><div class="ami-pair-bars__grid">' + linhas + '</div></figure>';
+  }
+  // Cada julgador ocupa cerca de 35 nos na regua; com dezenas de julgadores por par, montar todas as
+  // linhas de uma vez criava dezenas de milhares de nos. As linhas vao em lotes e so os lotes proximos
+  // da area visivel do cartao recebem conteudo (ativarLotesPares); os demais reservam a altura exata.
+  var LINHAS_POR_LOTE_PARES = 8;
+  function lotesDeLinhas(trilhas, pendentes) {
+    if (!pendentes) return trilhas.join("");
+    var html = "";
+    for (var inicio = 0; inicio < trilhas.length; inicio += LINHAS_POR_LOTE_PARES) {
+      var lote = trilhas.slice(inicio, inicio + LINHAS_POR_LOTE_PARES);
+      pendentes.push(lote.join(""));
+      html += '<div class="ami-pair-bars__lote" data-lote="' + (pendentes.length - 1) + '" data-linhas="' + lote.length + '"></div>';
+    }
+    return html;
+  }
+  var observadoresLotesPares = new WeakMap();
+  function ativarLotesPares(plot, pendentes) {
+    if (observadoresLotesPares.has(plot)) { observadoresLotesPares.get(plot).disconnect(); observadoresLotesPares.delete(plot); }
+    var lotes = Array.prototype.slice.call(plot.querySelectorAll(".ami-pair-bars__lote[data-lote]"));
+    if (!lotes.length) return;
+    function preencher(lote) {
+      if (!lote.dataset.lote) return;
+      lote.innerHTML = pendentes[Number(lote.dataset.lote)];
+      lote.removeAttribute("data-lote");
+      lote.style.removeProperty("height");
+    }
+    preencher(lotes[0]);
+    // Enquanto a area estiver oculta (primeira abertura), a linha nao tem altura: mede quando ganhar tamanho.
+    (function medir() {
+      if (!plot.isConnected || !lotes[1] || !lotes[1].dataset.lote) return;
+      var linha = lotes[0].querySelector(".ami-pair-bars__line"), altura = linha ? linha.getBoundingClientRect().height : 0;
+      var rolavel = /auto|scroll/.test(getComputedStyle(plot).overflowY);
+      if (!altura && linha && typeof ResizeObserver === "function") {
+        var espera = new ResizeObserver(function () {
+          if (!linha.getBoundingClientRect().height) return;
+          espera.disconnect(); medir();
+        });
+        espera.observe(linha);
+        observadoresLotesPares.set(plot, espera);
+        return;
+      }
+      if (!altura || !rolavel || typeof IntersectionObserver !== "function") { lotes.forEach(preencher); return; }
+      var espaco = parseFloat(getComputedStyle(lotes[0]).rowGap) || 0;
+      lotes.forEach(function (lote) {
+        if (!lote.dataset.lote) return;
+        var n = Number(lote.dataset.linhas);
+        lote.style.height = (n * altura + Math.max(0, n - 1) * espaco) + "px";
+      });
+      var margem = 400, limite = plot.getBoundingClientRect().bottom + margem;
+      var observador = new IntersectionObserver(function (entradas) {
+        entradas.forEach(function (entrada) {
+          if (entrada.isIntersecting) { observador.unobserve(entrada.target); preencher(entrada.target); }
+        });
+      }, { root: plot, rootMargin: margem + "px 0px" });
+      observadoresLotesPares.set(plot, observador);
+      lotes.forEach(function (lote) {
+        if (!lote.dataset.lote) return;
+        // Os lotes ja visiveis sao preenchidos agora, sem esperar o observador, para nao piscar.
+        if (lote.getBoundingClientRect().top < limite) preencher(lote);
+        else observador.observe(lote);
+      });
+    })();
   }
   // Faixa fixa sob o canvas do grafico, no lugar da barra de botoes da tabela ao lado: a mesma
   // regua das miniaturas (sem valor selecionado), nomeada como a escala.
@@ -729,7 +791,9 @@
       var recorte = chaves.map(function (chave) { return pairs.filter(function (pair) { return pair.i + "-" + pair.j === chave; })[0]; }).filter(Boolean);
       var nav = $(I.pag), resumo = $(I.resumo);
       if (!plot || !nav || !resumo) return;
-      plot.innerHTML = analysisPairBars(pairs, destaque, recorte, ctx);
+      var lotesPendentes = [];
+      plot.innerHTML = analysisPairBars(pairs, destaque, recorte, ctx, lotesPendentes);
+      ativarLotesPares(plot, lotesPendentes);
       SLTTable.paginate(nav.id, estado.filtered || [], estado.page, function (pagina) { estado.page = pagina; estado.draw(); });
       var selecionados = estado.rows.filter(function (linha) { return linha.querySelector("td:first-child input[type=checkbox]:checked"); }).length;
       SLTTable.summary(resumo.id, selecionados, recorte.length, estado.rows.length);

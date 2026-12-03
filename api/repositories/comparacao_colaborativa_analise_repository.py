@@ -88,7 +88,7 @@ def add_respostas(analise_id: str, respostas: list[dict[str, Any]]) -> None:
 def list_by_ambiente(ambiente_id: str) -> list[dict[str, Any]]:
     with get_connection() as conn:
         rows = conn.execute(
-            """SELECT a.*, count(ar.resposta_id) FILTER (WHERE ar.incluida) AS respostas_incluidas,
+            "SELECT " + _colunas_listagem(conn) + """, count(ar.resposta_id) FILTER (WHERE ar.incluida) AS respostas_incluidas,
                       coalesce(array_agg(ar.resposta_id::text ORDER BY ar.resposta_id) FILTER (WHERE ar.incluida), '{}') AS resposta_ids
                  FROM ahp.comparacao_colaborativa_analise a
                  LEFT JOIN ahp.comparacao_colaborativa_analise_resposta ar ON ar.analise_id=a.id
@@ -97,6 +97,22 @@ def list_by_ambiente(ambiente_id: str) -> list[dict[str, Any]]:
         itens = [dict(r) for r in rows]
         _anexar_pesos(conn, itens)
     return itens
+
+
+_COLUNAS_LISTAGEM: str | None = None
+
+
+def _colunas_listagem(conn) -> str:
+    """Colunas da análise sem a fotografia das respostas, lida apenas pelo PDF e pelo CSV (get_by_id)."""
+    global _COLUNAS_LISTAGEM
+    if _COLUNAS_LISTAGEM is None:
+        nomes = [r["column_name"] for r in conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema='ahp'"
+            " AND table_name='comparacao_colaborativa_analise' ORDER BY ordinal_position").fetchall()]
+        _COLUNAS_LISTAGEM = ",".join(
+            "a.estatisticas_analise - 'respostas_snapshot' AS estatisticas_analise" if nome == "estatisticas_analise"
+            else "a." + sql.Identifier(nome).as_string(conn) for nome in nomes)
+    return _COLUNAS_LISTAGEM
 
 
 def get_by_id(analise_id: str) -> dict[str, Any] | None:

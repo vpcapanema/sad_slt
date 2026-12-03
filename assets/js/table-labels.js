@@ -240,11 +240,25 @@
     });
   }
 
+  function touchesTable(node) {
+    var element = node && (node.nodeType === 1 ? node : node.parentElement);
+    return Boolean(element && (element.closest("table") || element.matches(LABEL_SELECTOR) ||
+      element.querySelector("table") || element.querySelector(LABEL_SELECTOR)));
+  }
+
+  function relevantRecord(record) {
+    if (touchesTable(record.target)) return true;
+    return Array.prototype.some.call(record.addedNodes, touchesTable) || Array.prototype.some.call(record.removedNodes, touchesTable);
+  }
+
   function start() {
     scan(document);
     var observer = new MutationObserver(function (records) {
       // Uma renderização pode alterar centenas de células do mesmo bloco.
       // Meça a hierarquia tipográfica uma vez por raiz, não por mutação.
+      // Conteúdo sem tabelas nem rótulos (gráficos preenchidos na rolagem, por exemplo) não muda os rótulos.
+      records = records.filter(relevantRecord);
+      if (!records.length) return;
       var roots = new Set();
       records.forEach(function (record) {
         if (record.type === "attributes" && record.target.nodeType === 1) {

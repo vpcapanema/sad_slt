@@ -10,6 +10,7 @@ import base64
 import binascii
 import re
 from collections import Counter
+from functools import lru_cache
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -375,10 +376,15 @@ def base_mensagem_padrao(row: dict[str, Any]) -> str | None:
     return base if mensagem == _mensagem_email_legada(row, link, prazo, origem) else None
 
 
+@lru_cache(maxsize=512)
+def _chave_de_dimensao(chave: str) -> bool:
+    normalizado = unicodedata.normalize("NFKD", chave).encode("ascii", "ignore").decode("ascii").strip().casefold()
+    return normalizado in {"dimensao", "dimensao de criterio", "dimensao de criterios"}
+
+
 def _dimensao(criterio: dict[str, Any]) -> str:
     for key, value in criterio.items():
-        normalizado = unicodedata.normalize("NFKD", str(key)).encode("ascii", "ignore").decode("ascii").strip().casefold()
-        if normalizado in {"dimensao", "dimensao de criterio", "dimensao de criterios"}:
+        if _chave_de_dimensao(str(key)):
             return str(value or "").strip()
     return ""
 
