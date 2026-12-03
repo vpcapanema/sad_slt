@@ -2784,6 +2784,34 @@ def test_nomes_de_pessoas_sao_formatados_na_api_e_na_interface_com_a_mesma_regra
     assert json.loads(saida.stdout.decode("utf-8")) == [esperado for _, esperado in NOMES_PESSOAS]
 
 
+NOMES_ANALISES = [
+    ("PESOS FINAIS DOS CRITÉRIOS E DIMENSÕES - PLI[[", "Pesos finais dos critérios e dimensões - PLI"),
+    ("RANKING FINAL DOS PESOS - WORKSHOP PLI-2050", "Ranking final dos pesos - workshop PLI-2050"),
+    ("  ranking   coletivo pli-sp v2 (moda) - ", "Ranking coletivo PLI-SP v2 (moda)"),
+    ("ÁGUA E SANEAMENTO (FASE 2)", "Água e saneamento (fase 2)"),
+    ("Workshop PLI-SP 2050 - primeira etapa", "Workshop PLI-SP 2050 - primeira etapa"),
+]
+
+
+def test_nomes_de_analises_sao_formatados_na_api_e_na_interface_com_a_mesma_regra():
+    import json
+    import subprocess
+    from pathlib import Path
+    from api.schemas.comparacao_colaborativa import AnaliseColaborativaCreateSchema, PesosGlobaisCreateSchema
+    from api.services.nome_registro import formatar_nome_registro
+
+    assert [formatar_nome_registro(bruto) for bruto, _ in NOMES_ANALISES] == [esperado for _, esperado in NOMES_ANALISES]
+    assert AnaliseColaborativaCreateSchema(nome="RANKING COLETIVO DOS CRITÉRIOS").nome == "Ranking coletivo dos critérios"
+    assert PesosGlobaisCreateSchema(nome="pesos globais ahp", analises_locais={}, parcial=False).nome == "Pesos globais AHP"
+    with pytest.raises(ValueError):
+        AnaliseColaborativaCreateSchema(nome=" [[ - ")
+    script = (Path(__file__).resolve().parents[1] / "assets" / "js" / "nome-registro.js").read_text(encoding="utf-8")
+    codigo = ("const vm=require('vm');const ctx={window:{},document:{addEventListener(){}}};vm.runInNewContext(" + json.dumps(script) +
+              ",ctx);process.stdout.write(JSON.stringify(" + json.dumps([b for b, _ in NOMES_ANALISES]) + ".map(ctx.window.SicardNomeRegistro.formatar)))")
+    saida = subprocess.run(["node", "-e", codigo], capture_output=True, check=True)
+    assert json.loads(saida.stdout.decode("utf-8")) == [esperado for _, esperado in NOMES_ANALISES]
+
+
 def test_codigo_da_analise_identifica_parcial_e_final(monkeypatch):
     import re
     assert re.fullmatch(r"ANL-PAR-[0-9A-F]{12}", service._codigo_analise(True))

@@ -24,6 +24,11 @@ def _nome_pessoa(valor: object) -> object:
     return formatar_nome_pessoa(valor) if isinstance(valor, str) else valor
 
 
+def _nome_registro(valor: object) -> object:
+    from api.services.nome_registro import formatar_nome_registro
+    return formatar_nome_registro(valor) if isinstance(valor, str) else valor
+
+
 class ConviteColaborativoSchema(BaseModel):
     email: str = Field(..., min_length=3, max_length=320)
     # Nome informado no convite; sem cadastro de usuarios, e a unica origem do
@@ -275,6 +280,8 @@ class AnaliseColaborativaCreateSchema(BaseModel):
     base_pesos: Literal["ponderados", "brutos"] = "ponderados"
     parcial: bool | None = None
 
+    _nome = field_validator("nome", mode="before")(_nome_registro)
+
 
 class ExclusaoAnalisesSchema(BaseModel):
     ids: list[UUID] = Field(..., min_length=1, max_length=50)
@@ -287,6 +294,8 @@ class PesosGlobaisCreateSchema(BaseModel):
     analise_dimensoes_id: UUID | None = None
     base_pesos: Literal["ponderados", "brutos"] = "ponderados"
     parcial: bool
+
+    _nome = field_validator("nome", mode="before")(_nome_registro)
 
 
 class PesoCriterioSchema(BaseModel):

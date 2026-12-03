@@ -102,6 +102,14 @@ corrigidos por `scripts/normalizar_nomes_pessoas_ahp.py`, inclusive nas
 fotografias das respostas guardadas nas análises; sem `--aplicar`, o script
 apenas lista as alterações.
 
+Nomes de análises seguem a grafia de frase dos nomes padrão do sistema
+(`api/services/nome_registro.py` e `assets/js/nome-registro.js`, campos com
+`data-nome-registro`): inicial maiúscula, siglas conhecidas (PLI, SP, AHP etc.)
+em maiúsculas, espaços repetidos, delimitadores sem par e pontuação final
+removidos. Texto digitado todo em maiúsculas passa para minúsculas, exceto siglas
+e termos com algarismos (PLI-2050); em caixa mista, a grafia do usuário é
+mantida. O mesmo script corrige os nomes das análises já gravadas.
+
 O seletor “Pesos globais gravados” foi substituído pela tabela das análises
 gravadas, no padrão das tabelas da Central (filtro, botões de grupos de colunas,
 seletores, zebrado, barra de controles, paginador e contador), nos layouts v1 e v2.

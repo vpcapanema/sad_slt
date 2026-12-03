@@ -139,7 +139,7 @@
         <fieldset class="ami-analysis-config">
           <legend>Configuração da análise</legend>
           <div class="ahp-collab-grid2">
-            <div class="c-form-group"><label class="c-form-label" for="ami-analysis-name">Nome da análise</label><input class="c-form-control" id="ami-analysis-name" value="Análise com as respostas selecionadas"></div>
+            <div class="c-form-group"><label class="c-form-label" for="ami-analysis-name">Nome da análise</label><input class="c-form-control" id="ami-analysis-name" data-nome-registro value="Análise com as respostas selecionadas"></div>
             <div class="c-form-group"><label class="c-form-label" for="ami-analysis-rc">RC máximo individual</label><input class="c-form-control" id="ami-analysis-rc" type="number" min="0.001" max="1" step="0.001" value="0.10"></div>
           </div>
           <label class="ami-analysis-checkbox"><input id="ami-analysis-exclude-inconsistent" type="checkbox" checked>           Excluir respostas com RC acima do máximo individual</label>
@@ -162,7 +162,7 @@
           <fieldset class="ami-analysis-config" id="ami-global-fields">
             <legend>Composição dos pesos globais</legend>
             <div class="ahp-collab-grid2">
-              <label class="c-form-group">Nome da análise<input class="c-form-control" id="ami-global-name" value="Pesos globais dos critérios" maxlength="200" required></label>
+              <label class="c-form-group">Nome da análise<input class="c-form-control" id="ami-global-name" data-nome-registro value="Pesos globais dos critérios" maxlength="200" required></label>
               <label class="c-form-group">Origem dos pesos das dimensões
                 <select id="ami-global-source" class="c-form-control">
                   <option value="manual">Definir percentuais manualmente</option>
@@ -195,7 +195,7 @@
           <p class="form-help" id="ami-linked-analysis-summary"></p>
           <fieldset class="ami-analysis-config" id="ami-linked-analysis-fields">
             <legend>Resultado coletivo</legend>
-            <label class="c-form-group">Nome da análise<input class="c-form-control" id="ami-linked-analysis-name" value="Ranking coletivo dos critérios" maxlength="200" required></label>
+            <label class="c-form-group">Nome da análise<input class="c-form-control" id="ami-linked-analysis-name" data-nome-registro value="Ranking coletivo dos critérios" maxlength="200" required></label>
             <div class="ahp-collab-grid2 ami-result-selectors">
               <label class="c-form-group">Base dos pesos gravados
                 <select id="ami-linked-base" class="c-form-control">

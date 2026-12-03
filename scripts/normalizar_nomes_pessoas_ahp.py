@@ -1,4 +1,4 @@
-"""Padroniza nomes de pessoas gravados no módulo AHP (SLT).
+"""Padroniza nomes de pessoas e de análises gravados no módulo AHP (SLT).
 
 Sem argumentos, apenas lista as alterações. Com --aplicar, grava tudo em uma única transação,
 alterando somente a grafia dos nomes, identificados pela chave primária de cada registro.
@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from api.services.nome_pessoa import formatar_nome_pessoa  # noqa: E402
+from api.services.nome_registro import formatar_nome_registro  # noqa: E402
 
 
 def _ajustar(lista, chave):
@@ -59,8 +60,11 @@ def coletar(conn):
         if _ajustar([resposta], "nome_completo"):
             alteracoes.append(("UPDATE ahp.comparacao_colaborativa_exogeno SET resposta=%s WHERE ambiente_id=%s AND resposta_id=%s",
                                (Jsonb(resposta), ambiente, resposta_id), f"exógeno {resposta_id}"))
-    for ident, estatisticas in conn.execute(
-            "SELECT id, estatisticas_analise FROM ahp.comparacao_colaborativa_analise").fetchall():
+    for ident, nome, estatisticas in conn.execute(
+            "SELECT id, nome, estatisticas_analise FROM ahp.comparacao_colaborativa_analise").fetchall():
+        if nome and formatar_nome_registro(nome) != nome:
+            alteracoes.append(("UPDATE ahp.comparacao_colaborativa_analise SET nome=%s WHERE id=%s",
+                               (formatar_nome_registro(nome), ident), f"nome da análise: {nome!r}"))
         if _ajustar((estatisticas or {}).get("respostas_snapshot"), "nome_completo"):
             alteracoes.append(("UPDATE ahp.comparacao_colaborativa_analise SET estatisticas_analise=%s WHERE id=%s",
                                (Jsonb(estatisticas), ident), f"fotografia da análise {ident}"))
