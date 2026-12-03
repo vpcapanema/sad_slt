@@ -141,7 +141,11 @@
 .ami-page :is(#ami-analysis-pairs-body, #ami-dim-pairs-body) .ami-stats-table.ami-oculta-medidas [data-col-grupo="medidas"],
 .ami-page #ami-global-results .ami-stats-table.ami-oculta-dimensao [data-col-grupo="dimensao"],
 .ami-page #ami-global-results .ami-stats-table.ami-oculta-local [data-col-grupo="local"],
+.ami-page #ami-global-results .ami-stats-table.ami-oculta-calculo [data-col-grupo="calculo"],
+.ami-page #ami-global-results .ami-stats-table.ami-oculta-consistencia [data-col-grupo="consistencia"],
 .ami-page .ami-stats-table.ami-oculta-ponderado [data-col-grupo="ponderado"] { display: none; }
+.ami-page #ami-global-results .ami-global-result-hint { margin: 8px 0 0; }
+.ami-page #ami-global-results #ami-global-result-detail:not(:empty) { margin-top: 8px; }
 .ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__judge-code[data-judge-open] { cursor: pointer; }
 .ami-page :is(#ami-analysis-pairs-chart, #ami-dim-pairs-chart) .ami-pair-bars__judge-code[data-judge-open]:hover { text-decoration: underline; }
 .ami-page #ami-analysis-workspace :is(#ami-analysis-pairs-plot, #ami-dim-pairs-plot) {

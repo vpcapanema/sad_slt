@@ -55,11 +55,17 @@ sem cortes; quando a largura necessária excede a área útil do A4, reduz-se
 proporcionalmente o tamanho da fonte da tabela, preservando o formato da página.
 O relatório mantém
 as seções 1 Colaboradores, 2 Notas e pesos de critérios e dimensões,
-3 Parâmetros de cálculo e 4 Resultados. A seção 2 apresenta os índices
+3 Parâmetros de cálculo e 4 Resultados. A seção 4 apresenta, nesta ordem, o
+ranking das dimensões, o ranking dos critérios em cada dimensão e o ranking
+global dos critérios; em dimensão com critério único, informa-se que o peso
+local é 100% e que o peso global é igual ao peso da dimensão. A seção 2 apresenta os índices
 consolidados e os pesos resultantes de cada dimensão e critério, sem detalhar
 as notas de cada julgador por par. Cada emissão recebe identificação sequencial
 própria, com séries independentes RP-000001 para relatórios parciais e RF-000001
-para finais, registrada no banco e impressa no PDF. A classificação considera
+para finais, registrada no banco e impressa no PDF. O arquivo CSV da análise,
+em tabela única com uma linha por julgador e par, compartilha as mesmas séries:
+cada exportação recebe número próprio, registrado com o formato do arquivo
+(PDF ou CSV) e repetido na coluna "Código do relatório". A classificação considera
 a fotografia da análise, não sua situação de homologação. Uma falha de geração
 reverte o registro da emissão; números reservados por sequências do PostgreSQL
 não são reutilizados, podendo haver lacunas.

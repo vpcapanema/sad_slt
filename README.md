@@ -612,10 +612,10 @@ local e acessa os bancos oficiais pelo gateway TLS da porta 443, sem túnel SSH.
 Erros de consulta SQL não indicam queda desse acesso: são erros internos da
 aplicação. O HTTP 503 de banco fica reservado às falhas de conexão/comunicação;
 erros de programação SQL seguem o tratamento de erro interno, com registro no log.
-A página inicial é aberta no Microsoft Edge, usando o perfil atual, após a
+A página inicial é aberta no Mozilla Firefox, em nova aba do perfil atual, após a
 verificação de prontidão do servidor; uma instância local saudável já existente
-é reutilizada. Se o Edge não for encontrado, a tarefa informa o endereço para
-abertura manual, sem recorrer a outro navegador.
+é reutilizada e a página também é aberta. Se o Firefox não for encontrado, a
+tarefa informa o endereço para abertura manual, sem recorrer a outro navegador.
 A VM não usa esse gateway. O Docker local é apenas contingência.
 O storage existente é acessado pela API do SFTPGo no Windows; não se exige
 montagem local para iniciar o backend ou descobrir os testes. Caminhos nativos

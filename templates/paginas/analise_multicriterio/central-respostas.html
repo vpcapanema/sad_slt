@@ -1,10 +1,10 @@
 {% extends "bases/base_conteudo.html" %}
 {% block antes_conteudo %}<script src="/assets/js/browser-logs.js?v=20261117-diagnostico" data-sicard-log-page="{{ 'respostas' if modo_pagina == 'julgamentos' else 'julgamentos' }}"></script>{% endblock %}
-{% set subtitulo = "AnÃ¡lise MulticritÃ©rio Interativa" %}
+{% set subtitulo = "Análise Multicritério Interativa" %}
 {% set navegacao = "restrita" %}
 {% set bloco_modulo = "mad" %}
 {% set requer_autenticacao = true %}
-{% block titulo %}{% if modo_pagina == 'espaco' %}Central de julgamentos{% elif modo_pagina == 'julgamentos' %}Central de respostas{% elif modo_pagina == 'formulario' %}FormulÃ¡rio dos especialistas{% else %}GestÃ£o de julgamentos AHP{% endif %} â€” SICARD{% endblock %}
+{% block titulo %}{% if modo_pagina == 'espaco' %}Central de julgamentos{% elif modo_pagina == 'julgamentos' %}Central de respostas{% elif modo_pagina == 'formulario' %}Formulário dos especialistas{% else %}Gestão de julgamentos AHP{% endif %} — SICARD{% endblock %}
 {% block classes_body %}ahp-module-page ami-page feedback-proprio{% if modo_pagina in ['espaco', 'julgamentos'] %} ami-espaco-page ami-central-responsiva{% endif %}{% if modo_pagina == 'julgamentos' %} sicard-standard-page{% endif %}{% if layout_v2 %} ami2-page{% endif %}{% endblock %}
 {% block estilos_pagina %}
   <link rel="stylesheet" href="/assets/css/matrizes-criterios.css?v=20261104-alinhamento">
@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/ahp-collab-rounds.css?v=20261126-cursor">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio.css?v=20261202-colunas-codigo">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio-tabela.css?v=20261202-colunas-codigo">
-  <link rel="stylesheet" href="/assets/css/central-respostas-layout.css?v=20261202-globais12">
+  <link rel="stylesheet" href="/assets/css/central-respostas-layout.css?v=20261203-analises-globais">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio-modal.css?v=20260819-modal5">
   <link rel="stylesheet" href="/assets/css/mad-filter-standard.css?v=20260820-1">
   <link rel="stylesheet" href="/assets/css/page-title-standard.css?v=20260820-3">
@@ -33,38 +33,38 @@
 {% block conteudo %}
 {% set indicacao_processos = modo_pagina in ['espaco', 'julgamentos'] %}
 {% set filtro_rotulos_curtos = indicacao_processos %}
-<div id="admin-session-bar" class="admin-session-bar hidden" aria-label="UsuÃ¡rio conectado"></div>
+<div id="admin-session-bar" class="admin-session-bar hidden" aria-label="Usuário conectado"></div>
 <main class="conteudo-principal app-main ahp-main ami-main" data-modo="{{ modo_pagina }}">
   <section class="secao-cabecalho-julgamentos card ahp-step-intro ami-hero standard-page-hero card-cabecalho-julgamentos">
-    <h1 class="standard-page-hero__title" id="ami-page-title"><i id="ami-page-title-icon" class="{% if modo_pagina == 'julgamentos' %}fa-solid fa-list-check{% elif modo_pagina == 'formulario' %}fa-solid fa-clipboard-question{% else %}fa-solid fa-people-group{% endif %}" aria-hidden="true"></i><span id="ami-page-title-text">{% if modo_pagina in ['espaco', 'julgamentos'] %}Central de {{ 'julgamentos' if modo_pagina == 'espaco' else 'respostas' }}{% elif modo_pagina == 'formulario' %}FormulÃ¡rio dos especialistas{% else %}GestÃ£o de julgamentos AHP{% endif %}</span></h1>
-    <p class="ami-eyebrow standard-page-hero__eyebrow">AnÃ¡lise multicritÃ©rio interativa</p>
-    {% if modo_pagina == 'julgamentos' %}<a class="ami-versao-link" href="{{ '/restrict/analise-multicriterio/central-respostas' if layout_v2 else '/restrict/analise-multicriterio/central-respostas-v2' }}" title="{{ 'Voltar ao layout atual' if layout_v2 else 'Abrir o novo layout desta pÃ¡gina' }}">{{ 'v1' if layout_v2 else 'v2' }}</a>{% endif %}
+    <h1 class="standard-page-hero__title" id="ami-page-title"><i id="ami-page-title-icon" class="{% if modo_pagina == 'julgamentos' %}fa-solid fa-list-check{% elif modo_pagina == 'formulario' %}fa-solid fa-clipboard-question{% else %}fa-solid fa-people-group{% endif %}" aria-hidden="true"></i><span id="ami-page-title-text">{% if modo_pagina in ['espaco', 'julgamentos'] %}Central de {{ 'julgamentos' if modo_pagina == 'espaco' else 'respostas' }}{% elif modo_pagina == 'formulario' %}Formulário dos especialistas{% else %}Gestão de julgamentos AHP{% endif %}</span></h1>
+    <p class="ami-eyebrow standard-page-hero__eyebrow">Análise multicritério interativa</p>
+    {% if modo_pagina == 'julgamentos' %}<a class="ami-versao-link" href="{{ '/restrict/analise-multicriterio/central-respostas' if layout_v2 else '/restrict/analise-multicriterio/central-respostas-v2' }}" title="{{ 'Voltar ao layout atual' if layout_v2 else 'Abrir o novo layout desta página' }}">{{ 'v1' if layout_v2 else 'v2' }}</a>{% endif %}
   </section>
-  <p class="ami-page-intro" id="ami-page-intro">{% if modo_pagina == 'julgamentos' %}Nesta pÃ¡gina, vocÃª acompanha a participaÃ§Ã£o dos especialistas, examina as comparaÃ§Ãµes recebidas e avalia a consistÃªncia das matrizes. Os resultados da anÃ¡lise permitem consolidar e homologar os pesos para a finalidade do julgamento.{% elif modo_pagina == 'formulario' %}Nesta pÃ¡gina, vocÃª localiza o julgamento e abre o endereÃ§o de participaÃ§Ã£o associado ao registro selecionado.{% else %}Crie e gerencie os julgamentos colaborativos do MÃ©todo de AnÃ¡lise HierÃ¡rquica (AHP). Nesta pÃ¡gina, vocÃª define o que serÃ¡ comparado, organiza o acesso dos colaboradores e acompanha a coleta de respostas que servirÃ¡ de base para o cÃ¡lculo dos pesos.{% endif %}</p>
+  <p class="ami-page-intro" id="ami-page-intro">{% if modo_pagina == 'julgamentos' %}Nesta página, você acompanha a participação dos especialistas, examina as comparações recebidas e avalia a consistência das matrizes. Os resultados da análise permitem consolidar e homologar os pesos para a finalidade do julgamento.{% elif modo_pagina == 'formulario' %}Nesta página, você localiza o julgamento e abre o endereço de participação associado ao registro selecionado.{% else %}Crie e gerencie os julgamentos colaborativos do Método de Análise Hierárquica (AHP). Nesta página, você define o que será comparado, organiza o acesso dos colaboradores e acompanha a coleta de respostas que servirá de base para o cálculo dos pesos.{% endif %}</p>
   {% set tabela_colaborativa_id = "ami-judgments" %}{% set tabela_colaborativa_respostas = modo_pagina == 'julgamentos' %}{% set tabela_colaborativa_comparacao = modo_pagina == 'espaco' %}{% include "componentes/_tabela_colaborativa.html" %}
   {% if tabela_colaborativa_respostas %}
   <section class="ami-environment-content is-hidden" id="ami-analysis-summary" aria-labelledby="ami-analysis-title">
-    <h2 class="ami-environment-title" id="ami-analysis-title"><i class="fas fa-chart-line" aria-hidden="true"></i> <span>AnÃ¡lise e consolidaÃ§Ã£o das respostas</span></h2>
-    <p class="ami-section-intro">Consulte o resumo da participaÃ§Ã£o no julgamento selecionado. Os indicadores mostram quantos colaboradores ainda nÃ£o comeÃ§aram, quantos estÃ£o preenchendo o formulÃ¡rio e quantas respostas foram enviadas e classificadas quanto Ã  consistÃªncia.</p>
-    <div class="ami-status-cards" id="ami-analysis-participation" aria-label="ParticipaÃ§Ã£o na rodada"></div>
+    <h2 class="ami-environment-title" id="ami-analysis-title"><i class="fas fa-chart-line" aria-hidden="true"></i> <span>Análise e consolidação das respostas</span></h2>
+    <p class="ami-section-intro">Consulte o resumo da participação no julgamento selecionado. Os indicadores mostram quantos colaboradores ainda não começaram, quantos estão preenchendo o formulário e quantas respostas foram enviadas e classificadas quanto à consistência.</p>
+    <div class="ami-status-cards" id="ami-analysis-participation" aria-label="Participação na rodada"></div>
   </section>
   {% endif %}
   {% if layout_v2 %}{% include "componentes/analise_multicriterio/_espaco_analitico_respostas_v2.html" %}{% else %}{% include "componentes/analise_multicriterio/_espaco_analitico_respostas.html" %}{% endif %}
   <div class="ami-environment-content is-hidden" id="ami-create-section">
     <h2 class="ami-environment-title"><i class="fas fa-people-group" aria-hidden="true"></i> <span>Ambiente colaborativo</span></h2>
-    <p class="ami-section-intro">Neste ambiente, vocÃª organiza a coleta de um julgamento. A configuraÃ§Ã£o reÃºne as regras de comparaÃ§Ã£o e de participaÃ§Ã£o. ApÃ³s o cadastro, vocÃª gerencia os convites ou divulga o link de inscriÃ§Ã£o, conforme a forma de participaÃ§Ã£o.</p>
+    <p class="ami-section-intro">Neste ambiente, você organiza a coleta de um julgamento. A configuração reúne as regras de comparação e de participação. Após o cadastro, você gerencia os convites ou divulga o link de inscrição, conforme a forma de participação.</p>
     <div id="ami-create-status" class="ami-status-cards" aria-label="Status do ambiente colaborativo" hidden></div>
     <form id="ami-create-form">
       {% include "componentes/analise_multicriterio/_analise_multicriterio_interativa.html" %}
     </form>
     <section id="ami-public-link-card" class="card ahp-step-section is-hidden">
-      <div class="ahp-section-label"><i class="fas fa-link" aria-hidden="true"></i><span>Link pÃºblico de colaboraÃ§Ã£o</span></div>
+      <div class="ahp-section-label"><i class="fas fa-link" aria-hidden="true"></i><span>Link público de colaboração</span></div>
       <div class="ahp-section-body">
-        <p class="ami-section-intro">Acesse o endereÃ§o pÃºblico de inscriÃ§Ã£o do julgamento. ApÃ³s se inscrever, cada colaborador pode realizar a avaliaÃ§Ã£o em duas etapas e enviar sua resposta.</p>
+        <p class="ami-section-intro">Acesse o endereço público de inscrição do julgamento. Após se inscrever, cada colaborador pode realizar a avaliação em duas etapas e enviar sua resposta.</p>
         <label class="c-form-group">Link para divulgar<input class="c-form-control" type="url" id="ami-public-link" readonly></label>
         <div class="ahp-form-actions">
-          <button type="button" class="btn btn-primary" id="ami-copy-public-link"><i class="fas fa-copy" aria-hidden="true"></i> Copiar link pÃºblico</button>
-          <a class="btn btn-secondary" id="ami-open-public-link" target="_blank" rel="noopener"><span>Abrir inscriÃ§Ã£o pÃºblica</span></a>
+          <button type="button" class="btn btn-primary" id="ami-copy-public-link"><i class="fas fa-copy" aria-hidden="true"></i> Copiar link público</button>
+          <a class="btn btn-secondary" id="ami-open-public-link" target="_blank" rel="noopener"><span>Abrir inscrição pública</span></a>
           <a class="btn btn-secondary" id="ami-open-public-responses"><span>Ver inscritos e respostas</span></a>
           {% if modo_pagina == 'espaco' %}<a class="btn btn-secondary" id="ami-open-reminders" data-read-control><i class="fas fa-bell c-btn__icon" aria-hidden="true"></i><span>Gerenciar lembretes</span></a>{% endif %}
         </div>
@@ -75,28 +75,28 @@
       <section id="ami-email-draft-card" class="secao-collab-email-draft-card card card-ami-email-draft ahp-step-section is-hidden">
         <div class="ahp-section-label"><i class="fas fa-envelope" aria-hidden="true"></i><span>Convites e acompanhamento</span></div>
         <div class="ahp-section-body">
-          <p class="ami-section-intro">Prepare os convites individuais e acompanhe a participaÃ§Ã£o dos colaboradores, do envio do e-mail ao recebimento das respostas.</p>
+          <p class="ami-section-intro">Prepare os convites individuais e acompanhe a participação dos colaboradores, do envio do e-mail ao recebimento das respostas.</p>
           <section class="secao-ami-subcard ahp-subcard">
-            <div class="ahp-subsection-title"><span class="ahp-subsection-num">1</span><span>Mensagem de e-mail e notificaÃ§Ã£o</span></div>
+            <div class="ahp-subsection-title"><span class="ahp-subsection-num">1</span><span>Mensagem de e-mail e notificação</span></div>
             <div class="ahp-section-body">
-          <p class="ami-section-intro">Prepare o assunto e o conteÃºdo do convite e confira a mensagem destinada a cada colaborador. O SICARD inclui o link de acesso ao formulÃ¡rio no e-mail.</p>
-          <label class="c-form-group">PrÃ©via do convite por colaborador<select id="ami-email-preview-recipient" class="c-form-control"></select></label>
+          <p class="ami-section-intro">Prepare o assunto e o conteúdo do convite e confira a mensagem destinada a cada colaborador. O SICARD inclui o link de acesso ao formulário no e-mail.</p>
+          <label class="c-form-group">Prévia do convite por colaborador<select id="ami-email-preview-recipient" class="c-form-control"></select></label>
           <div class="ami-email-header-fields">
-            <label class="c-form-group" for="ami-email-sender-address" data-read-control>Remetente<input id="ami-email-sender-address" class="c-form-control" type="text" readonly aria-readonly="true" value="Carregando conta do serviÃ§oâ€¦"><span class="form-help">Conta real utilizada pelo backend para autenticaÃ§Ã£o no serviÃ§o de e-mail.</span></label>
+            <label class="c-form-group" for="ami-email-sender-address" data-read-control>Remetente<input id="ami-email-sender-address" class="c-form-control" type="text" readonly aria-readonly="true" value="Carregando conta do serviço…"><span class="form-help">Conta real utilizada pelo backend para autenticação no serviço de e-mail.</span></label>
             <label class="c-form-group" for="ami-email-sender-alias">Alias do remetente<input id="ami-email-sender-alias" class="c-form-control" type="text" maxlength="200" autocomplete="off" value="SICARD-PLI"><span class="form-help">Nome exibido como remetente na caixa de e-mail do colaborador.</span></label>
-            <label class="c-form-group" for="ami-email-subject">Assunto<input id="ami-email-subject" class="c-form-control" type="text" maxlength="200" autocomplete="off"><span class="form-help">Assunto sugerido pelo SICARD e editÃ¡vel para o prÃ³ximo envio.</span></label>
+            <label class="c-form-group" for="ami-email-subject">Assunto<input id="ami-email-subject" class="c-form-control" type="text" maxlength="200" autocomplete="off"><span class="form-help">Assunto sugerido pelo SICARD e editável para o próximo envio.</span></label>
           </div>
           <div class="ami-email-content-grid">
             <div class="c-form-group ami-email-message-field"><label id="ami-email-template-label" class="c-form-label" for="ami-email-template"><i class="fas fa-envelope-open-text" aria-hidden="true"></i> Mensagem aos colaboradores</label>
-              <div class="ami-email-editor-container"><textarea id="ami-email-template" class="c-form-control collab-email-template ami-email-message-part" maxlength="50000" aria-label="Mensagem antes do link do formulÃ¡rio" aria-describedby="ami-email-message-help"></textarea>
-                <a id="ami-email-editor-link" class="ami-email-protected-link" href="#" target="_blank" rel="noopener" aria-label="Abrir formulÃ¡rio pÃºblico do julgamento">Carregando link do formulÃ¡rioâ€¦</a>
-                <textarea id="ami-email-template-after" class="c-form-control collab-email-template ami-email-message-part" maxlength="50000" aria-label="Mensagem depois do link do formulÃ¡rio" aria-describedby="ami-email-message-help"></textarea>
-                <p class="form-help" id="ami-email-message-help">Edite o texto antes e depois do link e salve para usar a versÃ£o no prÃ³ximo envio. Depois do envio, o editor volta ao modelo padrÃ£o. O SICARD inclui o link do julgamento automaticamente.</p>
+              <div class="ami-email-editor-container"><textarea id="ami-email-template" class="c-form-control collab-email-template ami-email-message-part" maxlength="50000" aria-label="Mensagem antes do link do formulário" aria-describedby="ami-email-message-help"></textarea>
+                <a id="ami-email-editor-link" class="ami-email-protected-link" href="#" target="_blank" rel="noopener" aria-label="Abrir formulário público do julgamento">Carregando link do formulário…</a>
+                <textarea id="ami-email-template-after" class="c-form-control collab-email-template ami-email-message-part" maxlength="50000" aria-label="Mensagem depois do link do formulário" aria-describedby="ami-email-message-help"></textarea>
+                <p class="form-help" id="ami-email-message-help">Edite o texto antes e depois do link e salve para usar a versão no próximo envio. Depois do envio, o editor volta ao modelo padrão. O SICARD inclui o link do julgamento automaticamente.</p>
               </div>
             </div>
-            <div class="c-form-group ami-email-preview-field"><div class="c-form-label" id="ami-email-preview-field-label"><i class="fas fa-eye" aria-hidden="true"></i> PrÃ©via institucional do convite</div>
+            <div class="c-form-group ami-email-preview-field"><div class="c-form-label" id="ami-email-preview-field-label"><i class="fas fa-eye" aria-hidden="true"></i> Prévia institucional do convite</div>
               <div class="ami-email-institutional-preview" id="ami-email-institutional-preview" aria-labelledby="ami-email-preview-field-label ami-email-preview-title">
-                <div class="ami-email-preview-title" id="ami-email-preview-title">SICARD Â· Convite para colaboraÃ§Ã£o</div>
+                <div class="ami-email-preview-title" id="ami-email-preview-title">SICARD · Convite para colaboração</div>
                 <div class="ami-email-preview-body">
                   <div id="ami-email-preview-message"></div>
                   <div id="ami-email-preview-exemplos" class="ami-email-preview-exemplos" hidden></div>
@@ -104,7 +104,7 @@
                   <div id="ami-email-preview-exemplos-consistencia" class="ami-email-preview-exemplos" hidden></div>
                   <section class="ami-email-preview-access" id="ami-email-preview-access">
                     <h4 id="ami-email-preview-access-title">Prazo para contribuir</h4>
-                    <div class="ami-email-preview-access-body"><div id="ami-email-preview-deadline"></div><a class="ami-email-preview-button" id="ami-email-preview-button" href="#" target="_blank" rel="noopener">Acessar formulÃ¡rio</a></div>
+                    <div class="ami-email-preview-access-body"><div id="ami-email-preview-deadline"></div><a class="ami-email-preview-button" id="ami-email-preview-button" href="#" target="_blank" rel="noopener">Acessar formulário</a></div>
                   </section>
                   <div id="ami-email-preview-observacoes" hidden></div>
                   <div id="ami-email-preview-message-after"></div>
@@ -112,15 +112,15 @@
               </div>
             </div>
           </div>
-          <div class="ahp-form-actions" id="ami-email-actions" role="group" aria-label="Controles da mensagem de e-mail"><button type="button" class="btn btn-secondary" id="ami-save-email-config" disabled><i class="fas fa-floppy-disk c-btn__icon" aria-hidden="true"></i>Salvar mensagem</button><button type="button" class="btn btn-secondary" id="ami-copy-email-link"><i class="fas fa-copy c-btn__icon" aria-hidden="true"></i>Copiar link</button><button type="button" class="btn btn-secondary" id="ami-open-mail" disabled><i class="fas fa-envelope c-btn__icon" aria-hidden="true"></i>Enviar e-mail</button><button type="button" class="btn btn-secondary" id="ami-email-receipts" disabled><i class="fas fa-arrows-rotate c-btn__icon" aria-hidden="true"></i>Atualizar confirmaÃ§Ãµes</button><button type="button" class="btn btn-secondary" id="ami-revoke-invitation" disabled><i class="fas fa-ban c-btn__icon" aria-hidden="true"></i>Revogar convite selecionado</button></div>
-          <p class="form-help">O reenvio usa o modelo padrÃ£o ou a ediÃ§Ã£o salva para esse envio. Revogar o convite cancela o acesso do destinatÃ¡rio selecionado na prÃ©via e preserva a resposta registrada.</p>
+          <div class="ahp-form-actions" id="ami-email-actions" role="group" aria-label="Controles da mensagem de e-mail"><button type="button" class="btn btn-secondary" id="ami-save-email-config" disabled><i class="fas fa-floppy-disk c-btn__icon" aria-hidden="true"></i>Salvar mensagem</button><button type="button" class="btn btn-secondary" id="ami-copy-email-link"><i class="fas fa-copy c-btn__icon" aria-hidden="true"></i>Copiar link</button><button type="button" class="btn btn-secondary" id="ami-open-mail" disabled><i class="fas fa-envelope c-btn__icon" aria-hidden="true"></i>Enviar e-mail</button><button type="button" class="btn btn-secondary" id="ami-email-receipts" disabled><i class="fas fa-arrows-rotate c-btn__icon" aria-hidden="true"></i>Atualizar confirmações</button><button type="button" class="btn btn-secondary" id="ami-revoke-invitation" disabled><i class="fas fa-ban c-btn__icon" aria-hidden="true"></i>Revogar convite selecionado</button></div>
+          <p class="form-help">O reenvio usa o modelo padrão ou a edição salva para esse envio. Revogar o convite cancela o acesso do destinatário selecionado na prévia e preserva a resposta registrada.</p>
             </div>
           </section>
           <section id="ami-monitoring-section" class="secao-ami-monitoring ahp-subcard ami-monitoring-section standard-table-section">
             <div class="ahp-subsection-title"><span class="ahp-subsection-num">2</span><span>Monitoramento das atividades</span></div>
             <div class="ahp-section-body">
-          <p class="ami-section-intro">Acompanhe a etapa alcanÃ§ada por cada colaborador e identifique quem ainda precisa concluir a participaÃ§Ã£o. O acompanhamento comeÃ§a no envio do convite ou na inscriÃ§Ã£o, conforme a forma de acesso, e segue atÃ© o envio da resposta.</p>
-          <p class="form-help ami-monitor-note"><span id="ami-monitor-invited-help">A etapa da colaboraÃ§Ã£o avanÃ§a automaticamente quando o convite Ã© enviado, o link Ã© acessado, o preenchimento comeÃ§a e a resposta Ã© enviada.</span><span id="ami-monitor-public-help" hidden>A etapa acompanha a inscriÃ§Ã£o, o inÃ­cio do preenchimento e o envio da resposta.</span> Clique no status do envio para consultar os registros de entrega e leitura.</p>
+          <p class="ami-section-intro">Acompanhe a etapa alcançada por cada colaborador e identifique quem ainda precisa concluir a participação. O acompanhamento começa no envio do convite ou na inscrição, conforme a forma de acesso, e segue até o envio da resposta.</p>
+          <p class="form-help ami-monitor-note"><span id="ami-monitor-invited-help">A etapa da colaboração avança automaticamente quando o convite é enviado, o link é acessado, o preenchimento começa e a resposta é enviada.</span><span id="ami-monitor-public-help" hidden>A etapa acompanha a inscrição, o início do preenchimento e o envio da resposta.</span> Clique no status do envio para consultar os registros de entrega e leitura.</p>
           <p id="ami-email-status" class="form-help" role="status" aria-live="polite"></p>
           {% if modo_pagina == 'espaco' %}
           <div class="ami-monitor-table-heading">
@@ -133,22 +133,22 @@
           <div class="hier-table-shell ami-table-shell"><table id="ami-monitor-table" class="admin-table hier-register-table ami-table--database" {% if modo_pagina == 'espaco' %}aria-labelledby="ami-monitor-table-label" data-table-heading="ami-monitor-table-label"{% else %}aria-label="Monitoramento por colaborador"{% endif %}>
             <thead><tr>
               <th class="col-select" scope="col"><input type="checkbox" id="ami-monitor-select-all" aria-label="Selecionar todos os registros filtrados"></th>
-              <th scope="col">Nome do colaborador</th><th scope="col">E-mail do colaborador</th><th scope="col">InstituiÃ§Ã£o</th>
+              <th scope="col">Nome do colaborador</th><th scope="col">E-mail do colaborador</th><th scope="col">Instituição</th>
               <th scope="col" id="ami-monitor-data-header" data-convite-label="Data do primeiro registro de e-mail">Data do primeiro registro de e-mail</th>
-              <th scope="col">Status da etapa de colaboraÃ§Ã£o</th>
+              <th scope="col">Status da etapa de colaboração</th>
               <th scope="col">Status do envio do e-mail de convite</th>
               <th scope="col">Status do envio do e-mail de resposta</th>
             </tr></thead><tbody id="ami-email-deliveries"></tbody>
           </table></div></div>
           <div class="admin-bulk-actions ami-table-actions standard-table-actions" role="group" aria-label="Controles do monitoramento">
-            <button type="button" class="admin-icon-btn" id="ami-monitor-refresh" title="Atualizar confirmaÃ§Ãµes" aria-label="Atualizar confirmaÃ§Ãµes" disabled><i class="fas fa-arrows-rotate" aria-hidden="true"></i></button>
+            <button type="button" class="admin-icon-btn" id="ami-monitor-refresh" title="Atualizar confirmações" aria-label="Atualizar confirmações" disabled><i class="fas fa-arrows-rotate" aria-hidden="true"></i></button>
             <button type="button" class="admin-icon-btn" id="ami-monitor-send" title="Enviar e-mail de convite aos selecionados" aria-label="Enviar e-mail de convite aos selecionados" disabled><i class="fas fa-envelope" aria-hidden="true"></i></button>
             <button type="button" class="admin-icon-btn" id="ami-monitor-send-response" title="Enviar e-mail de resposta aos selecionados" aria-label="Enviar e-mail de resposta aos selecionados" disabled><i class="fas fa-envelope-open-text" aria-hidden="true"></i></button>
             <button type="button" class="admin-icon-btn save" id="ami-monitor-export" title="Exportar registros selecionados" aria-label="Exportar registros selecionados" disabled><i class="fas fa-file-csv" aria-hidden="true"></i></button>
-            <button type="button" class="admin-icon-btn cancel" id="ami-monitor-clear" title="Limpar seleÃ§Ã£o" aria-label="Limpar seleÃ§Ã£o" disabled><i class="fas fa-xmark" aria-hidden="true"></i></button>
+            <button type="button" class="admin-icon-btn cancel" id="ami-monitor-clear" title="Limpar seleção" aria-label="Limpar seleção" disabled><i class="fas fa-xmark" aria-hidden="true"></i></button>
             <button type="button" class="admin-icon-btn delete is-hidden" id="ami-monitor-delete" title="Excluir registro" aria-label="Excluir registro" disabled><i class="fas fa-xmark" aria-hidden="true"></i></button>
           </div>
-          <div class="admin-table-footer"><nav id="ami-email-status-pagination" class="admin-pagination" aria-label="PaginaÃ§Ã£o dos envios de e-mail"></nav><p id="ami-email-status-count" class="admin-table-summary" aria-live="polite"></p></div>
+          <div class="admin-table-footer"><nav id="ami-email-status-pagination" class="admin-pagination" aria-label="Paginação dos envios de e-mail"></nav><p id="ami-email-status-count" class="admin-table-summary" aria-live="polite"></p></div>
             </div>
           </section>
         </div>
@@ -156,19 +156,19 @@
   </div>
   <div class="json-modal-backdrop ami-data-modal is-hidden" id="ami-email-history-modal" role="dialog" aria-modal="true" aria-labelledby="ami-email-history-title">
     <div class="json-modal ami-data-modal__card">
-      <header class="json-modal-head ami-data-modal__head"><h2 id="ami-email-history-title">HistÃ³rico de e-mail</h2><button type="button" class="json-modal-close" id="ami-email-history-close" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
+      <header class="json-modal-head ami-data-modal__head"><h2 id="ami-email-history-title">Histórico de e-mail</h2><button type="button" class="json-modal-close" id="ami-email-history-close" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
       <div class="json-modal-body ami-data-modal__content standard-table-section">
-        <p class="ami-section-intro">Consulte os registros associados ao e-mail selecionado para verificar o andamento da entrega e as confirmaÃ§Ãµes de leitura disponÃ­veis.</p>
+        <p class="ami-section-intro">Consulte os registros associados ao e-mail selecionado para verificar o andamento da entrega e as confirmações de leitura disponíveis.</p>
         <p id="ami-email-history-context" class="form-help"></p>
         <div class="ami-filtered-table">
-          {% set filtro_prefixo = "ami-email-history-filter" %}{% set filtro_rotulo = "Filtrar histÃ³rico de e-mail" %}{% include "componentes/filtro_tabela.html" %}
-          <div class="hier-table-shell ami-table-shell"><table id="ami-email-history-table" class="admin-table hier-register-table ami-table--database"><thead><tr><th class="col-select" scope="col"><input type="checkbox" id="ami-email-history-all" aria-label="Selecionar todo o histÃ³rico filtrado"></th><th>Entrega</th><th>Leitura</th><th>Detalhes</th></tr></thead><tbody id="ami-email-history-body"></tbody></table></div>
+          {% set filtro_prefixo = "ami-email-history-filter" %}{% set filtro_rotulo = "Filtrar histórico de e-mail" %}{% include "componentes/filtro_tabela.html" %}
+          <div class="hier-table-shell ami-table-shell"><table id="ami-email-history-table" class="admin-table hier-register-table ami-table--database"><thead><tr><th class="col-select" scope="col"><input type="checkbox" id="ami-email-history-all" aria-label="Selecionar todo o histórico filtrado"></th><th>Entrega</th><th>Leitura</th><th>Detalhes</th></tr></thead><tbody id="ami-email-history-body"></tbody></table></div>
         </div>
-        <div class="admin-bulk-actions ami-table-actions standard-table-actions" role="group" aria-label="Controles do histÃ³rico de e-mail">
+        <div class="admin-bulk-actions ami-table-actions standard-table-actions" role="group" aria-label="Controles do histórico de e-mail">
           <button type="button" class="admin-icon-btn save" id="ami-email-history-export" title="Exportar registros selecionados" aria-label="Exportar registros selecionados" disabled><i class="fas fa-file-csv" aria-hidden="true"></i></button>
-          <button type="button" class="admin-icon-btn cancel" id="ami-email-history-clear" title="Limpar seleÃ§Ã£o" aria-label="Limpar seleÃ§Ã£o" disabled><i class="fas fa-xmark" aria-hidden="true"></i></button>
+          <button type="button" class="admin-icon-btn cancel" id="ami-email-history-clear" title="Limpar seleção" aria-label="Limpar seleção" disabled><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </div>
-        <div class="admin-table-footer"><nav id="ami-email-history-pagination" class="admin-pagination" aria-label="PaginaÃ§Ã£o do histÃ³rico de e-mail"></nav><p id="ami-email-history-count" class="admin-table-summary" aria-live="polite"></p></div>
+        <div class="admin-table-footer"><nav id="ami-email-history-pagination" class="admin-pagination" aria-label="Paginação do histórico de e-mail"></nav><p id="ami-email-history-count" class="admin-table-summary" aria-live="polite"></p></div>
       </div>
     </div>
   </div>
@@ -176,8 +176,8 @@
   <div class="json-modal-backdrop ami-data-modal is-hidden" id="ami-exogenous-modal" role="dialog" aria-modal="true" aria-labelledby="ami-exogenous-title" aria-describedby="ami-exogenous-description" hidden>
     <section class="json-modal ami-data-modal__card">
       <header class="json-modal-head ami-data-modal__head">
-        <h2 id="ami-exogenous-title">ComparaÃ§Ã£o dos julgamentos</h2>
-        <button type="button" class="json-modal-close" id="ami-exogenous-close" aria-label="Fechar comparaÃ§Ã£o" title="Fechar comparaÃ§Ã£o"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+        <h2 id="ami-exogenous-title">Comparação dos julgamentos</h2>
+        <button type="button" class="json-modal-close" id="ami-exogenous-close" aria-label="Fechar comparação" title="Fechar comparação"><i class="fas fa-xmark" aria-hidden="true"></i></button>
       </header>
       <div class="json-modal-body ami-data-modal__content">
         <p class="ami-modal-description" id="ami-exogenous-description"></p>
@@ -194,33 +194,33 @@
     <div class="json-modal ami-data-modal__card">
       <header class="json-modal-head ami-data-modal__head"><h2 id="ami-email-detail-title">Detalhes do envio</h2><button type="button" class="json-modal-close" id="ami-email-detail-close" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button></header>
       <div class="json-modal-body ami-data-modal__content">
-        <p class="ami-section-intro">Consulte o registro de um envio especÃ­fico para identificar o motivo da situaÃ§Ã£o exibida no histÃ³rico.</p>
+        <p class="ami-section-intro">Consulte o registro de um envio específico para identificar o motivo da situação exibida no histórico.</p>
         <p id="ami-email-detail-texto" class="ami-detail-message"></p>
       </div>
     </div>
   </div>
   <section class="card-ami-pairwise secao-ami-pairwise card ahp-step-section is-hidden" id="ami-pairwise-panel">
-    <div class="ahp-section-label"><i class="fas fa-table-cells" aria-hidden="true"></i><span>SimulaÃ§Ã£o de comparaÃ§Ã£o pareada</span></div>
+    <div class="ahp-section-label"><i class="fas fa-table-cells" aria-hidden="true"></i><span>Simulação de comparação pareada</span></div>
     <div class="ahp-section-body">
-      <p class="ami-section-intro">Teste comparaÃ§Ãµes usando os critÃ©rios ou as dimensÃµes do julgamento selecionado. A simulaÃ§Ã£o mostra como diferentes escolhas afetam a matriz e sua consistÃªncia.</p>
-      <p class="form-help">Os valores simulados ficam disponÃ­veis nesta sessÃ£o e sÃ£o descartados ao recarregar a pÃ¡gina.</p>
+      <p class="ami-section-intro">Teste comparações usando os critérios ou as dimensões do julgamento selecionado. A simulação mostra como diferentes escolhas afetam a matriz e sua consistência.</p>
+      <p class="form-help">Os valores simulados ficam disponíveis nesta sessão e são descartados ao recarregar a página.</p>
       <section class="ahp-subcard info-card info-card--spaced" id="saaty-scale-subcard">
-        <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '1' if indicacao_processos else '3.1' }}</span><span>Escala de intensidade de importÃ¢ncia</span></div>
+        <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '1' if indicacao_processos else '3.1' }}</span><span>Escala de intensidade de importância</span></div>
         <div class="info-card-content">
-          <p class="ami-section-intro">Use a escala de Saaty para indicar qual item do par Ã© mais importante e com que intensidade.</p>
-          <p class="form-help"><strong>1</strong> indica igual importÃ¢ncia. Valores maiores que 1 favorecem o item da linha. As fraÃ§Ãµes favorecem o item da coluna. O SICARD preenche o valor inverso automaticamente.</p>
+          <p class="ami-section-intro">Use a escala de Saaty para indicar qual item do par é mais importante e com que intensidade.</p>
+          <p class="form-help"><strong>1</strong> indica igual importância. Valores maiores que 1 favorecem o item da linha. As frações favorecem o item da coluna. O SICARD preenche o valor inverso automaticamente.</p>
         </div>
       </section>
-      <label class="c-form-group is-hidden">Grupo de critÃ©rios<select class="c-form-control" id="ami-pairwise-group"></select></label>
+      <label class="c-form-group is-hidden">Grupo de critérios<select class="c-form-control" id="ami-pairwise-group"></select></label>
       <div class="ahp-subcard info-card info-card--spaced" id="ami-metrics-card">
-        <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '2' if indicacao_processos else '3.2' }}</span><span>Indicadores instantÃ¢neos de consistÃªncia AHP</span></div>
+        <div class="ahp-subsection-title"><span class="ahp-subsection-num">{{ '2' if indicacao_processos else '3.2' }}</span><span>Indicadores instantâneos de consistência AHP</span></div>
         <div class="info-card-content">
-        <p class="ami-section-intro">Acompanhe como os valores simulados afetam a coerÃªncia da matriz Ã  medida que as comparaÃ§Ãµes sÃ£o alteradas.</p>
+        <p class="ami-section-intro">Acompanhe como os valores simulados afetam a coerência da matriz à medida que as comparações são alteradas.</p>
         <div class="ahp-live-metrics ami-live-metrics is-initial" id="ami-live-metrics" aria-live="polite">
-          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Lambda mÃ¡ximo (Î»max)</div><div class="ahp-metric-card__value" id="ami-metric-lambda">â€”</div><div class="ahp-metric-card__sub">instantÃ¢neo</div></div>
-          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Ãndice de consistÃªncia (IC)</div><div class="ahp-metric-card__value" id="ami-metric-ic">â€”</div><div class="ahp-metric-card__sub">instantÃ¢neo</div></div>
-          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Ãndice aleatÃ³rio (IA)</div><div class="ahp-metric-card__value" id="ami-metric-ia">â€”</div><div class="ahp-metric-card__sub">Saaty</div></div>
-          <div class="ahp-metric-card"><div class="ahp-metric-card__label">RazÃ£o de consistÃªncia (RC)</div><div class="ahp-metric-card__value" id="ami-metric-rc">â€”</div><div class="ahp-metric-card__sub">instantÃ¢neo</div></div>
+          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Lambda máximo (λmax)</div><div class="ahp-metric-card__value" id="ami-metric-lambda">—</div><div class="ahp-metric-card__sub">instantâneo</div></div>
+          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Índice de consistência (IC)</div><div class="ahp-metric-card__value" id="ami-metric-ic">—</div><div class="ahp-metric-card__sub">instantâneo</div></div>
+          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Índice aleatório (IA)</div><div class="ahp-metric-card__value" id="ami-metric-ia">—</div><div class="ahp-metric-card__sub">Saaty</div></div>
+          <div class="ahp-metric-card"><div class="ahp-metric-card__label">Razão de consistência (RC)</div><div class="ahp-metric-card__value" id="ami-metric-rc">—</div><div class="ahp-metric-card__sub">instantâneo</div></div>
         </div></div>
       </div>
       {% include "componentes/analise_multicriterio/_matriz_comparacao_pareada.html" %}
@@ -229,10 +229,10 @@
   </section>
   {% if tabela_colaborativa_comparacao %}
   <section class="card ahp-step-section" id="ami-public-form-preview" hidden>
-    <div class="ahp-section-label"><i class="fas fa-clipboard-list" aria-hidden="true"></i><span>SimulaÃ§Ã£o do formulÃ¡rio do colaborador</span></div>
+    <div class="ahp-section-label"><i class="fas fa-clipboard-list" aria-hidden="true"></i><span>Simulação do formulário do colaborador</span></div>
     <div class="ahp-section-body">
-      <p class="ami-section-intro">Percorra o formulÃ¡rio do julgamento por convite para conferir o escopo, os pares apresentados e a experiÃªncia de preenchimento.</p>
-      <iframe title="FormulÃ¡rio de comparaÃ§Ã£o pareada â€” simulaÃ§Ã£o"></iframe>
+      <p class="ami-section-intro">Percorra o formulário do julgamento por convite para conferir o escopo, os pares apresentados e a experiência de preenchimento.</p>
+      <iframe title="Formulário de comparação pareada — simulação"></iframe>
     </div>
   </section>
   {% endif %}
@@ -241,7 +241,7 @@
 {% block scripts_pagina %}
   {% if modo_pagina == 'julgamentos' %}<script src="/assets/js/sicard-standard-layout.js?v=20261027-1"></script>{% endif %}
   <script src="/assets/js/table-standard.js?v=20261201-resumo-padrao"></script>
-  <script src="/assets/js/analysis-table-controls.js?v=20261127-filtros-centrais"></script>
+  <script src="/assets/js/analysis-table-controls.js?v=20261203-csv-globais"></script>
   <script src="/assets/js/admin-auth.js"></script>
   <script src="/assets/vendor/xlsx/xlsx-0.18.5.min.js"></script>
   <script src="/assets/js/paginas/ami-status.js?v=20261126-padrao-status"></script>
@@ -252,6 +252,6 @@
   <script src="/assets/js/matriz-criterios-arquivo.js?v=20261009"></script>
   <script src="/assets/js/matrizes-criterios.js?v=20261126-contextos-ahp"></script>
   <script src="/assets/js/saaty-selector-color.js?v=20261103-1"></script>
-  <script src="/assets/js/paginas/analise-multicriterio-julgamentos.js?v=20261202-secao5"></script>
+  <script src="/assets/js/paginas/analise-multicriterio-julgamentos.js?v=20261203-criado-por"></script>
   {% if layout_v2 %}<script src="/assets/js/paginas/ami-navegacao-etapas.js?v=20261202-v2-2"></script>{% endif %}
 {% endblock %}

@@ -1782,7 +1782,7 @@ def criar_analise(ambiente_id: str, payload: AnaliseColaborativaCreateSchema, us
     if ambiente.get("modo_comparacao") == "por_grupo":
         estatisticas["dimensao"] = payload.dimensao
     row = analise_repo.insert_with_respostas({
-        "ambiente_id": ambiente_id, "codigo": "ANL-" + secrets.token_hex(6).upper(), "nome": payload.nome.strip(),
+        "ambiente_id": ambiente_id, "codigo": _codigo_analise(False), "nome": payload.nome.strip(),
         "descricao": payload.descricao, "metodo_agregacao": {"geometrica": "aij_media_geometrica", "aritmetica": "aij_media_aritmetica", "mediana": "aij_mediana", "moda": "aij_moda"}[metodo], "rc_maximo": payload.rc_maximo,
         "excluir_inconsistentes": payload.excluir_inconsistentes, "matriz_consolidada": consolidada,
         "pesos_consolidados": resultado["weights"], "lambda_max": resultado["lambdaMax"],
@@ -1795,8 +1795,26 @@ def criar_analise(ambiente_id: str, payload: AnaliseColaborativaCreateSchema, us
     return _analise_response(row)
 
 
+TIPOS_USUARIO = {"GESTOR": "Gestor", "ANALISTA": "Analista", "OPERADOR": "Operador",
+                 "VISUALIZADOR": "Visualizador", "ADMIN": "Administrador"}
+
+
 def listar_analises(ambiente_id: str) -> list[AnaliseColaborativaResponseSchema]:
-    return [_analise_response(row) for row in analise_repo.list_by_ambiente(ambiente_id)]
+    from api.repositories import sigma_usuario_repository
+
+    linhas = analise_repo.list_by_ambiente(ambiente_id)
+    try:
+        autores = sigma_usuario_repository.autores_por_ids([r.get("criado_por") for r in linhas])
+    except Exception:
+        logger.warning("Autoria das análises indisponível no SIGMA.", exc_info=True)
+        autores = {}
+    analises = []
+    for row in linhas:
+        autor = autores.get(str(row.get("criado_por") or ""), {})
+        tipo = autor.get("tipo_usuario")
+        analises.append(_analise_response(row).model_copy(update={
+            "criado_por_nome": autor.get("nome"), "criado_por_tipo": TIPOS_USUARIO.get(tipo, tipo)}))
+    return analises
 
 
 def _pesos_validos(valores: list[float], quantidade: int) -> bool:
@@ -1852,6 +1870,11 @@ def _prazo_encerrado(ambiente: dict[str, Any], *, agora: datetime | None = None)
     return limite <= (agora if agora is not None else datetime.now(timezone.utc))
 
 
+def _codigo_analise(parcial: bool) -> str:
+    """ANL identifica a análise do julgamento; PAR ou FNL, o tipo de cálculo."""
+    return f'ANL-{"PAR" if parcial else "FNL"}-{secrets.token_hex(6).upper()}'
+
+
 def _gravar_analise_de_pesos(ambiente_id, nome, metodo, respostas, estatisticas, pesos, usuario_id):
     linhas = _linhas_pesos_criterios(estatisticas["criterios_atribuidos"], pesos, estatisticas)
     row = analise_repo.insert_with_respostas({
@@ -1859,7 +1882,7 @@ def _gravar_analise_de_pesos(ambiente_id, nome, metodo, respostas, estatisticas,
         "medida_tendencia_central": estatisticas.get("medida_tendencia_central"),
         "respostas_recebidas": estatisticas.get("respostas_recebidas"), "convidados": estatisticas.get("convidados"),
         "calculado_em": _datahora(estatisticas.get("calculado_em")), "pesos_criterios": linhas,
-        "ambiente_id": ambiente_id, "codigo": "ANL-" + secrets.token_hex(6).upper(), "nome": nome,
+        "ambiente_id": ambiente_id, "codigo": _codigo_analise(bool(estatisticas.get("parcial"))), "nome": nome,
         "metodo_agregacao": metodo, "rc_maximo": 0.10, "excluir_inconsistentes": True,
         "matriz_consolidada": [], "pesos_consolidados": pesos,
         "lambda_max": 0, "indice_consistencia": 0, "indice_aleatorio": 0, "razao_consistencia": 0,
@@ -2169,7 +2192,8 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
     resultado_dimensoes = _pesos_da_matriz(matriz_dimensoes)
     pesos_dimensoes = dict(zip(dimensoes, resultado_dimensoes["weights"], strict=True))
     pares_dimensoes = [{
-        "rotulo": f"{dimensoes[i]} × {dimensoes[j]}", "central": matriz_dimensoes[i][j],
+        "rotulo": f"{dimensoes[i]} × {dimensoes[j]}", "primeiro": dimensoes[i], "segundo": dimensoes[j],
+        "central": matriz_dimensoes[i][j],
         "notas": [float(m[i][j]) for m in matrizes_dimensoes],
     } for i in range(len(dimensoes)) for j in range(i + 1, len(dimensoes))]
     bruto = [1.0] * len(criterios)
@@ -2182,10 +2206,11 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
         for i, peso in zip(indices, resultado["weights"], strict=True):
             bruto[i] = peso
         grupos_relatorio.append({
-            "dimensao": dimensao, "criterios": [nomes[i] for i in indices], "matriz": agregada,
+            "dimensao": dimensao, "indices": indices, "criterios": [nomes[i] for i in indices], "matriz": agregada,
             "pesos": resultado["weights"], "resultado": resultado,
             "pares": [{
-                "rotulo": f"{nomes[indices[a]]} × {nomes[indices[b]]}", "central": agregada[a][b],
+                "rotulo": f"{nomes[indices[a]]} × {nomes[indices[b]]}", "primeiro": nomes[indices[a]],
+                "segundo": nomes[indices[b]], "central": agregada[a][b],
                 "notas": [float(m[a][b]) for m in sub],
             } for a in range(len(indices)) for b in range(a + 1, len(indices))],
         })
@@ -2198,7 +2223,7 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
     for posicao, i in enumerate(ordem, 1):
         dimensao = _dimensao(criterios[i])
         por_criterio.append({
-            "posicao": posicao, "codigo": f"CT{i + 1}", "criterio": nomes[i], "dimensao": dimensao, "bruto": bruto[i],
+            "posicao": posicao, "indice": i, "codigo": f"CT{i + 1}", "criterio": nomes[i], "dimensao": dimensao, "bruto": bruto[i],
             "peso_dimensao": pesos_dimensoes[dimensao], "ponderado": pesos_dimensoes[dimensao] * bruto[i],
             "final": finais[i], "minimo": faixas[i]["minimo"], "maximo": faixas[i]["maximo"],
         })
@@ -2228,11 +2253,8 @@ def _dados_relatorio_pesos_globais(analise: dict[str, Any], ambiente: dict[str, 
     }
 
 
-def relatorio_pdf_analise(analise_id: str) -> tuple[str, bytes]:
-    """PDF completo do ranking coletivo (parcial ou não), refeito a partir das respostas incluídas na análise."""
-    from api.nome_arquivo import nome_arquivo
-    from api.services import relatorio_pesos_globais_pdf as relatorio
-
+def _analise_para_relatorio(analise_id: str) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    """Análise, julgamento e a fotografia das respostas incluídas, comuns ao PDF e ao CSV."""
     analise = analise_repo.get_by_id(analise_id)
     if not analise:
         raise DemandaValidationError("Análise não encontrada.", field="analise_id")
@@ -2245,6 +2267,15 @@ def relatorio_pdf_analise(analise_id: str) -> tuple[str, bytes]:
         r for r in repo.list_respostas(str(ambiente["id"])) if str(r["id"]) in incluidas]
     if not respostas or len(respostas) != len(incluidas):
         raise DemandaValidationError("As respostas incluídas na análise não estão mais disponíveis.", field="analise_id")
+    return analise, ambiente, respostas
+
+
+def relatorio_pdf_analise(analise_id: str) -> tuple[str, bytes]:
+    """PDF completo do ranking coletivo (parcial ou não), refeito a partir das respostas incluídas na análise."""
+    from api.nome_arquivo import nome_arquivo
+    from api.services import relatorio_pesos_globais_pdf as relatorio
+
+    analise, ambiente, respostas = _analise_para_relatorio(analise_id)
     if analise["metodo_agregacao"] not in {METODO_PRIORIDADES_INDIVIDUAIS, METODO_PESOS_GLOBAIS}:
         dados = {"analise": analise, "ambiente": ambiente, "respostas": respostas,
                  "criterios": _criterio_nomes((analise.get("estatisticas_analise") or {}).get("criterios_atribuidos") or ambiente["criterios"])}
@@ -2260,6 +2291,35 @@ def relatorio_pdf_analise(analise_id: str) -> tuple[str, bytes]:
     with repo.emissao_relatorio(analise_id, parcial) as codigo:
         dados["codigo_relatorio"] = codigo
         return nome, construir(dados)
+
+
+def relatorio_csv_analise(analise_id: str) -> tuple[str, bytes]:
+    """CSV completo da análise: julgadores do julgamento, pares, agregação, consistência e rankings."""
+    from api.nome_arquivo import nome_arquivo
+    from api.services import relatorio_pesos_globais_csv as planilha
+
+    analise, ambiente, respostas = _analise_para_relatorio(analise_id)
+    ambiente_id = str(ambiente["id"])
+    atuais = repo.list_respostas(ambiente_id)
+    inscricoes = repo.list_inscricoes(ambiente_id) if ambiente.get("modo_participacao") == "publico" else []
+    nome = nome_arquivo(ambiente.get("nome"), "dados_analise_ahp", "csv", referencia=analise.get("nome"))
+    if analise["metodo_agregacao"] == METODO_PESOS_GLOBAIS:
+        raise DemandaValidationError(
+            "O CSV completo está disponível para análises calculadas a partir das respostas.", field="analise_id")
+    if analise["metodo_agregacao"] == METODO_PRIORIDADES_INDIVIDUAIS:
+        dados = _dados_relatorio_pesos_globais(analise, ambiente, respostas)
+        parcial = dados["parcial"]
+
+        def gerar(codigo):
+            return planilha.csv_pesos_globais(dados, respostas_atuais=atuais, inscricoes=inscricoes, codigo=codigo)
+    else:
+        parcial = bool((analise.get("estatisticas_analise") or {}).get("parcial"))
+
+        def gerar(codigo):
+            return planilha.csv_pareado(analise, ambiente, respostas, respostas_atuais=atuais,
+                                        inscricoes=inscricoes, codigo=codigo)
+    with repo.emissao_relatorio(analise_id, parcial, "csv") as codigo:
+        return nome, gerar(codigo)
 
 
 def excluir_analises(ambiente_id: str, ids: list[str]) -> list[str]:

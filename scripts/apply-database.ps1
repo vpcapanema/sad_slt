@@ -337,7 +337,9 @@ $migrations = @(
     "192_rascunhos_email_ahp.sql",
     "193_pesos_globais_analise_tabela.sql",
     "194_julgadores_exogenos.sql",
-    "195_emissoes_relatorios_ahp.sql"
+    "195_emissoes_relatorios_ahp.sql",
+    "196_formato_relatorios_ahp.sql",
+    "197_codigo_tipo_analise_ahp.sql"
 )
 
 if ($OnlyMigration) {
@@ -366,6 +368,14 @@ if (-not $OnlyMigration) {
         if (-not (Test-SchemaReady "SELECT to_regclass('ahp.comparacao_colaborativa_relatorio') IS NOT NULL;")) {
             $migrations += "195_emissoes_relatorios_ahp.sql"
             Write-Ok "Numeracao dos relatorios AHP pendente; aplicando migration 195"
+        }
+        if (-not (Test-SchemaReady "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='ahp' AND table_name='comparacao_colaborativa_relatorio' AND column_name='formato');")) {
+            $migrations += "196_formato_relatorios_ahp.sql"
+            Write-Ok "Formato dos relatorios AHP pendente; aplicando migration 196"
+        }
+        if (-not (Test-SchemaReady "SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='ck_analise_codigo_tipo_calculo');")) {
+            $migrations += "197_codigo_tipo_analise_ahp.sql"
+            Write-Ok "Codigo do tipo das analises AHP pendente; aplicando migration 197"
         }
         if (-not (Test-SchemaReady "SELECT to_regclass('ahp.comparacao_colaborativa_exogeno') IS NOT NULL;")) {
             $migrations += "194_julgadores_exogenos.sql"

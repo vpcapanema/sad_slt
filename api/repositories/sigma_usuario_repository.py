@@ -73,6 +73,21 @@ def nomes_por_ids(ids: list[str]) -> dict[str, str]:
     return {str(r["id"]): r["nome_pessoa"] for r in rows if r.get("nome_pessoa")}
 
 
+def autores_por_ids(ids: list[str]) -> dict[str, dict[str, str | None]]:
+    """Nome da pessoa e tipo do usuário, inclusive de contas desativadas, para identificar autoria."""
+    ids = [i for i in {str(x) for x in ids if x}]
+    if not ids:
+        return {}
+    with get_sigma_connection() as conn:
+        rows = conn.execute(
+            """SELECT u.id, COALESCE(p.nome_completo, u.username) AS nome, u.tipo_usuario
+                 FROM usuarios.usuario u
+                 LEFT JOIN cadastro.pessoa p ON p.id = u.pessoa_id
+                WHERE u.id = ANY(%(ids)s::uuid[])""", {"ids": ids},
+        ).fetchall()
+    return {str(r["id"]): {"nome": r["nome"], "tipo_usuario": r["tipo_usuario"]} for r in rows}
+
+
 def nome_pessoa_por_id(usuario_id: str) -> str | None:
     """Nome civil associado ao usuário, inclusive se a conta foi desativada."""
     with get_sigma_connection() as conn:

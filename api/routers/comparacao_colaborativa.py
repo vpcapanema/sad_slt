@@ -419,6 +419,19 @@ def relatorio_pdf_analise(analise_id: UUID, _user: SessionUser = Depends(require
     })
 
 
+@router.get("/analises/{analise_id}/relatorio.csv")
+def relatorio_csv_analise(analise_id: UUID, _user: SessionUser = Depends(require_analyst)) -> Response:
+    try:
+        nome, conteudo = service.relatorio_csv_analise(str(analise_id))
+    except DemandaValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DatabaseUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return Response(conteudo, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": anexo(nome), "Cache-Control": "no-store",
+    })
+
+
 @router.post("/analises/{analise_id}/homologar", response_model=AnaliseColaborativaResponseSchema)
 def homologar_analise(analise_id: str, user: SessionUser = Depends(require_analyst)) -> AnaliseColaborativaResponseSchema:
     try:

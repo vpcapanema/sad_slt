@@ -86,8 +86,9 @@
       else proc.erro({message: error.message, status: error.status, method: error.method, url: error.url, body: error.body});
     }
   }
-  async function obterRelatorioPesosGlobais(analiseId) {
-    const url = "/api/ahp/comparacao-colaborativa/analises/" + encodeURIComponent(analiseId) + "/relatorio.pdf";
+  async function obterRelatorioPesosGlobais(analiseId, extensao) {
+    extensao = extensao || "pdf";
+    const url = "/api/ahp/comparacao-colaborativa/analises/" + encodeURIComponent(analiseId) + "/relatorio." + extensao;
     let resposta;
     try { resposta = await (window.SICARDBrowserLogs?.fetch || fetch)(url, {credentials: "same-origin"}); }
     catch (causa) { const erro = window.SicardApiErro.deRede(causa, {method: "GET", url}); erro.method = "GET"; erro.url = url; throw erro; }
@@ -96,7 +97,7 @@
       erro.method = "GET"; erro.url = url;
       throw erro;
     }
-    return {blob: await resposta.blob(), nome: SicardNomeArquivo.daResposta(resposta, SicardNomeArquivo.gerar(analysisSource?.ambiente?.nome, "relatorio pesos globais", "pdf"))};
+    return {blob: await resposta.blob(), nome: SicardNomeArquivo.daResposta(resposta, SicardNomeArquivo.gerar(analysisSource?.ambiente?.nome, extensao === "csv" ? "dados analise ahp" : "relatorio pesos globais", extensao))};
   }
   function entregarArquivo(arquivo) {
     const link = document.createElement("a");
@@ -109,7 +110,23 @@
   }
   var relatorioEmCurso = false;
   function syncRelatorioButtons() {
-    document.querySelectorAll("[data-relatorio-pesos]").forEach(function (botao) { botao.disabled = relatorioEmCurso || analysisSaving; });
+    document.querySelectorAll("[data-relatorio-pesos], [data-csv-pesos]").forEach(function (botao) { botao.disabled = relatorioEmCurso || analysisSaving; });
+  }
+  async function baixarCsvAnalise(analiseId) {
+    if (relatorioEmCurso || analysisSaving) return;
+    relatorioEmCurso = true;
+    syncRelatorioButtons();
+    try {
+      await processoEmEtapas("Baixar CSV da análise", ["Gerar o CSV no servidor", "Baixar o arquivo"], async function (etapa) {
+        etapa.iniciar(0, "Aguardando o CSV do servidor");
+        const arquivo = await obterRelatorioPesosGlobais(analiseId, "csv");
+        etapa.concluir(0);
+        etapa.iniciar(1, arquivo.nome);
+        entregarArquivo(arquivo);
+        etapa.concluir(1);
+        return "CSV entregue: " + arquivo.nome;
+      });
+    } finally { relatorioEmCurso = false; syncRelatorioButtons(); }
   }
   async function baixarRelatorioPesosGlobais(analiseId) {
     if (relatorioEmCurso || analysisSaving) return;
@@ -147,9 +164,8 @@
         etapa.concluir(1);
         etapa.iniciar(2);
         try {
+          analiseGlobalExibida = item.id;
           renderAnalysisWorkspace(await api(url + "/espaco-analitico"), analysisScope);
-          $("ami-global-result-select").value = item.id;
-          $("ami-global-result-select").onchange();
           etapa.concluir(2);
         } catch (erro) { etapa.ressalva("Os pesos foram gravados, mas a tela não foi atualizada: " + erro.message + ". Recarregue a página."); }
         if (config.parcial) {
@@ -1382,8 +1398,9 @@
     var homologarPesos = $("ami-global-results").querySelector("[data-homologate-analysis]");
     if (homologarPesos) homologarPesos.disabled = readonly || analysisSaving;
     syncRelatorioButtons();
-    var tabelaPesos = $("ami-global-results").querySelector("table");
-    if (tabelaPesos && tabelaPesos.analysisControls) tabelaPesos.analysisControls.draw();
+    $("ami-global-results").querySelectorAll("table").forEach(function (tabelaPesos) {
+      if (tabelaPesos.analysisControls) tabelaPesos.analysisControls.draw();
+    });
     syncAnalysisCalculate();
   }
   function montarDadosDimensoes(data) {
@@ -1662,7 +1679,7 @@
       return item.metodo_agregacao !== "pesos_por_dimensao" && item.metodo_agregacao !== "media_pesos_individuais";
     }) : data.analises, data.analise_homologada_id);
     $("ami-analysis-local-consolidation").classList.toggle("is-hidden", emDuasEtapas);
-    $("ami-analysis-local-results").classList.toggle("is-hidden", emDuasEtapas);
+    $("ami-analysis-local-results").classList.toggle("is-hidden", data.ambiente.modo_comparacao !== "por_grupo");
     renderGlobalWeights(analysisSource);
     renumerarSecoesAnaliticas();
     syncAnalysisMode();
@@ -1744,8 +1761,8 @@
     var panel = $("ami-global-weights"), form = $("ami-global-form"), fields = $("ami-global-dimensions");
     var emDuasEtapas = data.ambiente.modo_comparacao === "duas_etapas";
     panel.hidden = !emDuasEtapas && data.ambiente.modo_comparacao !== "por_grupo";
-    $("ami-global-results-section").hidden = panel.hidden;
-    if (panel.hidden) return;
+    $("ami-global-results-section").hidden = false;
+    if (panel.hidden) { renderGlobalResults(data); return; }
     $("ami-global-title").textContent = emDuasEtapas ? "Consolidação das respostas" : "Composição dos pesos globais";
     $("ami-global-group-intro").hidden = emDuasEtapas;
     $("ami-global-linked-intro").hidden = !emDuasEtapas;
@@ -1869,6 +1886,20 @@
   var ocultosPesosGlobais = {};
   function renderTabelaPesosGlobais(host, item, dados, percentual) {
     var linhas = item.pesos_criterios || [], bruto = (item.base_pesos || dados.base_pesos) === "brutos";
+    var somenteDimensoes = analysisSource.ambiente.modo_comparacao === "dimensoes";
+    if (!linhas.length) {
+      var criterios = criteriosDoRegistro(analysisWorkspace, item);
+      linhas = (item.pesos_consolidados || []).map(function (peso, indice) {
+        return {criterio_indice: indice, codigo: (somenteDimensoes ? "DM" : "CT") + (indice + 1),
+          criterio: criterionName(criterios[indice], indice), dimensao: criterionDimension(criterios[indice]),
+          peso_global: peso};
+      }).sort(function (a, b) { return b.peso_global - a.peso_global; }).map(function (linha, indice) {
+        return Object.assign({}, linha, {ranking: indice + 1});
+      });
+    }
+    if (somenteDimensoes) linhas = linhas.map(function (linha) {
+      return Object.assign({}, linha, {codigo: "DM" + (linha.criterio_indice + 1)});
+    });
     var temLocais = linhas.some(function (linha) { return linha.peso_local !== null && linha.peso_local !== undefined; });
     var porIndice = linhas.slice().sort(function (a, b) { return a.criterio_indice - b.criterio_indice; });
     var nomes = porIndice.map(function (linha) { return linha.criterio; }), pesos = porIndice.map(function (linha) { return Number(linha.peso_global); });
@@ -1881,6 +1912,11 @@
       temLocais ? { id: "local", titulo: "Peso do crit\u00e9rio (local)", simbolo: "L", cor: "#8a5a00" }
         : { id: "local", titulo: "Faixa dos pesos globais individuais", simbolo: "F", cor: "#8a5a00" }];
     var tituloTabela = "Tabela dos pesos globais dos crit\u00e9rios", tituloGrafico = "Participa\u00e7\u00e3o de cada crit\u00e9rio nos pesos globais";
+    if (somenteDimensoes) {
+      colunas[2][0] = "Dimens\u00e3o";
+      tituloTabela = "Tabela dos pesos globais das dimens\u00f5es";
+      tituloGrafico = "Participa\u00e7\u00e3o de cada dimens\u00e3o nos pesos globais";
+    }
     host.innerHTML = $("ami-analysis-weights-template").content.firstElementChild.outerHTML;
     var grade = host.firstElementChild, tabela = grade.querySelector("table"), grafico = grade.querySelector(".ami-analysis-chart");
     grade.prepend(grafico);
@@ -1895,11 +1931,11 @@
         '<td class="ami-stats-table__name" title="' + escapeHtml(linha.criterio) + '">' + escapeHtml(linha.criterio) + '</td>' +
         '<td class="ami-stats-table__name" data-col-grupo="dimensao">' + escapeHtml(linha.dimensao || "\u2014") + '</td>' +
         (temLocais && !bruto ? celula(percentual(linha.peso_dimensao), "dimensao") : "") +
-        (temLocais ? celula(percentual(linha.peso_local), "local") : celula(percentual(linha.peso_global_minimo), "local") + celula(percentual(linha.peso_global_maximo), "local")) +
+        (temLocais ? celula(percentual(linha.peso_local), "local") : celula(linha.peso_global_minimo == null ? "\u2014" : percentual(linha.peso_global_minimo), "local") + celula(linha.peso_global_maximo == null ? "\u2014" : percentual(linha.peso_global_maximo), "local")) +
         '<td><strong>' + percentual(linha.peso_global) + '</strong></td></tr>';
     }).join("");
     grafico.innerHTML = '<div class="ami-chart-stack"><p class="ami-table-label ami-chart-label">' + escapeHtml(tituloGrafico) + '</p>' +
-      '<div class="ami-chart-card">' + weightsDonut(nomes, pesos, "", tituloGrafico, "CT") + '</div></div>';
+      '<div class="ami-chart-card">' + weightsDonut(nomes, pesos, "", tituloGrafico, somenteDimensoes ? "DM" : "CT") + '</div></div>';
     addTableLabel(tabela, tituloTabela);
     SLTAnalysisTable(tabela, analysisSource && analysisSource.ambiente);
     adicionarControlesPesosGlobais(tabela, item);
@@ -1947,16 +1983,82 @@
       });
     } finally { analysisSaving = false; syncAnalysisMode(); }
   }
+  var analiseGlobalExibida = null, ocultosAnalisesGlobais = {};
+  var NOMES_MEDIDA = {aritmetica: "Média aritmética", geometrica: "Média geométrica", mediana: "Mediana", moda: "Moda",
+    aij_media_aritmetica: "Média aritmética", aij_media_geometrica: "Média geométrica", aij_mediana: "Mediana", aij_moda: "Moda"};
+  function colunasAnaliseGlobal(item, modoComparacao) {
+    var e = item.estatisticas_analise || {}, coletivo = item.metodo_agregacao === "media_pesos_individuais";
+    var medida = coletivo ? (NOMES_MEDIDA[item.medida_tendencia_central || e.medida_tendencia_central] || "Média dos pesos individuais")
+      : item.metodo_agregacao === "pesos_por_dimensao" ? "Composição por dimensão" : NOMES_MEDIDA[item.metodo_agregacao] || item.metodo_agregacao;
+    var base = item.base_pesos || e.base_pesos;
+    var rcCriterios = Object.values(e.rc_por_dimensao || {});
+    var rcDim = coletivo ? e.rc_dimensoes : modoComparacao === "dimensoes" ? item.razao_consistencia : null;
+    var rcCrit = coletivo ? (rcCriterios.length ? Math.max.apply(null, rcCriterios) : null)
+      : ["dimensoes", "por_grupo", "duas_etapas"].includes(modoComparacao) ? null : item.razao_consistencia;
+    var calculado = item.calculado_em || e.calculado_em || item.criadoEm;
+    var situacao = item.status === "homologada" ? "Homologada" : "Calculada";
+    var consistencia = item.consistente ? "Consistente" : "Inconsistente";
+    return [
+      {texto: item.nome, classe: "ami-stats-table__name"}, {texto: item.codigo},
+      {texto: situacao, status: item.status === "homologada" ? "sucesso" : "espera"},
+      {texto: item.parcial ? "Parcial" : "Final", grupo: "calculo"}, {texto: medida, grupo: "calculo"},
+      {texto: base === "brutos" ? "Brutos" : base === "ponderados" ? "Ponderados" : "\u2014", grupo: "calculo"},
+      {texto: calculado ? new Date(calculado).toLocaleString("pt-BR") : "\u2014", grupo: "calculo"},
+      {texto: item.criado_por_nome ? item.criado_por_nome + (item.criado_por_tipo ? " (" + item.criado_por_tipo + ")" : "") : "\u2014",
+        grupo: "calculo", classe: "ami-stats-table__name"},
+      {texto: String(item.respostas_incluidas ?? "\u2014"), grupo: "consistencia"},
+      {texto: rcDim == null ? "\u2014" : fmtNumber(rcDim), grupo: "consistencia"},
+      {texto: rcCrit == null ? "\u2014" : fmtNumber(rcCrit), grupo: "consistencia"},
+      {texto: consistencia, grupo: "consistencia", status: item.consistente ? "sucesso" : "falha"}
+    ];
+  }
   function renderGlobalResults(data) {
     var host = $("ami-global-results");
-    var itens = data.analises.filter(a => ["pesos_por_dimensao", "media_pesos_individuais"].includes(a.metodo_agregacao));
+    var simples = !["duas_etapas", "por_grupo"].includes(data.ambiente.modo_comparacao);
+    var itens = data.analises.filter(a => simples || ["pesos_por_dimensao", "media_pesos_individuais"].includes(a.metodo_agregacao));
     host.replaceChildren();
-    if (!itens.length) return;
-    host.innerHTML = '<label class="c-form-group">Pesos globais gravados<select id="ami-global-result-select" class="c-form-control"></select></label><div id="ami-global-result-detail"></div>';
-    var picker = $("ami-global-result-select"), detalhe = $("ami-global-result-detail");
-    itens.forEach(a => picker.add(new Option(a.nome + " · " + a.codigo + (a.status === "homologada" ? " · Homologada" : ""), a.id)));
-    picker.onchange = function () {
-      var item = itens.find(a => a.id === picker.value), dados = Object.assign({}, item.estatisticas_analise, {parcial: item.parcial, base_pesos: item.base_pesos || item.estatisticas_analise.base_pesos, medida_tendencia_central: item.medida_tendencia_central || item.estatisticas_analise.medida_tendencia_central, respostas_recebidas: item.respostas_recebidas ?? item.estatisticas_analise.respostas_recebidas, convidados: item.convidados ?? item.estatisticas_analise.convidados, calculado_em: item.calculado_em || item.estatisticas_analise.calculado_em});
+    if (!itens.length) { analiseGlobalExibida = null; host.innerHTML = '<p class="ami-empty">Nenhuma análise consolidada.</p>'; return; }
+    var cabecalhos = [["Nome da análise"], ["Código"], ["Situação"], ["Tipo de cálculo", "calculo"], ["Medida de agregação", "calculo"],
+      ["Base dos pesos", "calculo"], ["Calculado em", "calculo"], ["Criado por", "calculo"], ["Respostas incluídas", "consistencia"],
+      ["RC das dimensões", "consistencia"], ["Maior RC dos critérios", "consistencia"], ["Consistência", "consistencia"]];
+    host.innerHTML = '<div class="ami-global-analises"><div class="matriz-table-wrap"><table class="admin-table ami-stats-table ami-table--analises-globais">' +
+      '<thead><tr>' + cabecalhos.map(function (c) { return '<th' + (c[1] ? ' data-col-grupo="' + c[1] + '"' : '') + '>' + c[0] + '</th>'; }).join("") + '</tr></thead><tbody>' +
+      itens.map(function (item) {
+        return '<tr data-analise-global="' + escapeHtml(item.id) + '">' + colunasAnaliseGlobal(item, data.ambiente.modo_comparacao).map(function (c) {
+          return '<td' + (c.grupo ? ' data-col-grupo="' + c.grupo + '"' : '') + (c.classe ? ' class="' + c.classe + '" title="' + escapeHtml(c.texto) + '"' : '') +
+            (c.status ? ' data-ami-status="' + c.status + '"' : '') + '>' + escapeHtml(c.texto) + '</td>';
+        }).join("") + '</tr>';
+      }).join("") + '</tbody></table></div></div>' +
+      '<p class="form-help ami-global-result-hint">Selecione uma análise na tabela e clique em Visualizar para carregar o gráfico e a tabela dos pesos.</p><div id="ami-global-result-detail"></div>';
+    var tabela = host.querySelector("table"), detalhe = $("ami-global-result-detail"), dica = host.querySelector(".ami-global-result-hint");
+    var tituloTabela = data.ambiente.modo_comparacao === "dimensoes" ? "Tabela das análises dos pesos das dimensões" : "Tabela das análises dos pesos globais";
+    tabela.dataset.tableTitle = tituloTabela;
+    tabela.dataset.produtoExportacao = "analises dos pesos globais";
+    addTableLabel(tabela, tituloTabela);
+    SLTAnalysisTable(tabela, data.ambiente);
+    agruparColunasPares(tabela, ocultosAnalisesGlobais, [
+      { id: "calculo", titulo: "Parâmetros do cálculo", simbolo: "P", cor: "#2e7d6b" },
+      { id: "consistencia", titulo: "Respostas e consistência", simbolo: "C", cor: "#8a5a00" }]);
+    var estado = tabela.analysisControls, acoes = tabela.closest(".ami-report-table").querySelector(".admin-actions");
+    var ver = document.createElement("button");
+    ver.type = "button";
+    ver.className = "admin-icon-btn view";
+    ver.title = "Visualizar a análise selecionada";
+    ver.setAttribute("aria-label", "Visualizar a análise selecionada");
+    ver.innerHTML = '<i class="fa-solid fa-eye" aria-hidden="true"></i>';
+    acoes.prepend(ver);
+    var marcadas = function () { return estado.rows.filter(function (linha) { return linha.querySelector("td:first-child input:checked"); }); };
+    var desenhar = estado.draw;
+    estado.draw = function () {
+      desenhar();
+      ver.disabled = marcadas().length !== 1;
+      ver.title = ver.disabled ? "Selecione uma única análise para visualizar" : "Visualizar a análise selecionada";
+    };
+    function mostrar(item) {
+      analiseGlobalExibida = item.id;
+      dica.classList.add("is-hidden");
+      var estatisticas = item.estatisticas_analise || {};
+      var dados = Object.assign({}, estatisticas, {parcial: item.parcial, base_pesos: item.base_pesos || estatisticas.base_pesos, medida_tendencia_central: item.medida_tendencia_central || estatisticas.medida_tendencia_central, respostas_recebidas: item.respostas_recebidas ?? estatisticas.respostas_recebidas, convidados: item.convidados ?? estatisticas.convidados, calculado_em: item.calculado_em || estatisticas.calculado_em});
       var percentual = valor => Number(valor).toLocaleString("pt-BR", {style: "percent", maximumFractionDigits: 4});
       var coletivo = item.metodo_agregacao === "media_pesos_individuais";
       var porMedida = Boolean(coletivo && dados.pesos_locais && dados.medida_tendencia_central);
@@ -1967,6 +2069,10 @@
         (dados.observacoes_dimensoes != null ? " Observações: " + dados.observacoes_dimensoes + " de dimensões e " + dados.observacoes_criterios + " de critérios." : "")
         : coletivo ? "Média dos pesos globais de " + item.respostas_incluidas + " respostas completas e validadas."
         : dados.analise_dimensoes_id ? "Julgamento homologado das dimensões" : "Percentuais definidos pelo gestor";
+      if (simples) {
+        fonte = "Matriz consolidada a partir de " + item.respostas_incluidas + " respostas.";
+        base = "Pesos obtidos diretamente da matriz consolidada, sem combinação entre dimensões e critérios";
+      }
       var selo = "";
       if (dados.parcial) {
         selo = '<p class="form-help"><strong>Cálculo parcial:</strong> ' + dados.respostas_recebidas + " de " + dados.convidados +
@@ -1981,8 +2087,16 @@
         (item.status === "homologada" ? analiseHomologadaAviso() :
           item.status === "calculada" && item.consistente && analysisMode === "edit" && !dados.parcial
             ? '<button type="button" class="btn btn-success" data-homologate-analysis="' + escapeHtml(item.id) + '">Homologar pesos globais</button>' : "") +
-        (porMedida ? ' <button type="button" class="btn btn-secondary" data-relatorio-pesos="' + escapeHtml(item.id) + '"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Baixar relatório (PDF)</span></button>' : "");
+        (porMedida || simples ? ' <button type="button" class="btn btn-secondary" data-relatorio-pesos="' + escapeHtml(item.id) + '"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i> <span>Baixar relatório (PDF)</span></button>' : "") +
+        ' <button type="button" class="btn btn-secondary" data-csv-pesos><i class="fa-solid fa-file-csv" aria-hidden="true"></i> <span>Baixar CSV</span></button>';
       renderTabelaPesosGlobais(detalhe.querySelector(".ami-global-resultado"), item, dados, percentual);
+      var csv = detalhe.querySelector("[data-csv-pesos]");
+      csv.disabled = relatorioEmCurso || analysisSaving;
+      csv.onclick = function () {
+        if (porMedida || simples) { baixarCsvAnalise(item.id); return; }
+        var estado = detalhe.querySelector("table").analysisControls;
+        estado.exportCsv(estado.rows);
+      };
       var relatorio = detalhe.querySelector("[data-relatorio-pesos]");
       if (relatorio) { relatorio.disabled = relatorioEmCurso || analysisSaving; relatorio.onclick = function () { baixarRelatorioPesosGlobais(item.id); }; }
       var button = detalhe.querySelector("[data-homologate-analysis]");
@@ -1990,8 +2104,24 @@
         button.disabled = analysisSaving;
         button.onclick = function () { homologateAnalysis(button, "Confirmar esta composição como referência dos pesos globais dos critérios?"); };
       }
+      estado.draw();
+    }
+    ver.onclick = function () {
+      var linha = marcadas()[0];
+      var item = linha && itens.find(function (a) { return a.id === linha.dataset.analiseGlobal; });
+      if (!item) return;
+      mostrar(item);
+      detalhe.scrollIntoView({behavior: "smooth", block: "start"});
     };
-    picker.onchange();
+    var anterior = itens.find(function (a) { return a.id === analiseGlobalExibida; });
+    if (anterior) {
+      var caixa = estado.rows.find(function (l) { return l.dataset.analiseGlobal === anterior.id; }).querySelector("td:first-child input");
+      caixa.checked = true;
+      mostrar(anterior);
+    } else {
+      analiseGlobalExibida = null;
+      estado.draw();
+    }
   }
   function renderConsolidatedAnalyses(items, homologadaId) {
     $("ami-analysis-consolidations").innerHTML = items.map(function (item) {

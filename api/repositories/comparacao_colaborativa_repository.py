@@ -19,7 +19,7 @@ _VAGA_INATIVIDADE = "5 minutes"
 
 
 @contextmanager
-def emissao_relatorio(analise_id: str, parcial: bool) -> Generator[str, None, None]:
+def emissao_relatorio(analise_id: str, parcial: bool, formato: str = "pdf") -> Generator[str, None, None]:
     with get_connection() as conn:
         reserva = conn.execute(
             """SELECT nextval(CASE WHEN %s THEN 'ahp.relatorio_parcial_numero_seq'::regclass
@@ -31,10 +31,10 @@ def emissao_relatorio(analise_id: str, parcial: bool) -> Generator[str, None, No
         codigo = f'{"RP" if parcial else "RF"}-{reserva["numero"]:06d}'
         registro = conn.execute(
             """INSERT INTO ahp.comparacao_colaborativa_relatorio
-                   (codigo, parcial, analise_id, analise_codigo)
-               SELECT %s, %s, id, codigo FROM ahp.comparacao_colaborativa_analise
+                   (codigo, parcial, formato, analise_id, analise_codigo)
+               SELECT %s, %s, %s, id, codigo FROM ahp.comparacao_colaborativa_analise
                 WHERE id = %s RETURNING codigo""",
-            (codigo, parcial, analise_id),
+            (codigo, parcial, formato, analise_id),
         ).fetchone()
         if not registro:
             raise DemandaValidationError("Análise não encontrada para emitir o relatório.", field="analise_id")

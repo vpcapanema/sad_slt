@@ -118,7 +118,7 @@
 				<p class="ami-section-intro" id="colab-access-intro">{% if modo_modelo %}Preencha nome, instituição e e-mail para iniciar a simulação.{% else %}Informe seu nome, instituição e o e-mail do convite. Em seguida, clique em <strong>Liberar formulário</strong>.{% endif %}</p>
 				{% if not modo_modelo %}<p class="form-help" id="colab-access-legacy">Abra o link que recebeu por e-mail. Se você recebeu um convite anterior com uma chave separada, use o campo abaixo.</p>{% endif %}
 				<div class="collab-identificacao-grid">
-					<div class="c-form-group"><label for="colab-nome" class="c-form-label">Nome completo</label><input id="colab-nome" class="c-form-control" required></div>
+					<div class="c-form-group"><label for="colab-nome" class="c-form-label">Nome completo</label><input id="colab-nome" class="c-form-control" autocomplete="name" required></div>
 					<div class="c-form-group"><label for="colab-inst" class="c-form-label">Instituição vinculada</label><input id="colab-inst" class="c-form-control" required></div>
 					{{ campos_convite("colab", not modo_modelo) }}
 				</div>

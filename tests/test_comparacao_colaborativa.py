@@ -1989,11 +1989,11 @@ def _emissoes_pdf_falsas(monkeypatch):
     emitidos = []
 
     @contextmanager
-    def emitir(analise_id, parcial):
+    def emitir(analise_id, parcial, formato="pdf"):
         sequencias[parcial] += 1
         codigo = f'{"RP" if parcial else "RF"}-{sequencias[parcial]:06d}'
         yield codigo
-        emitidos.append((analise_id, parcial, codigo))
+        emitidos.append((analise_id, parcial, codigo, formato))
 
     monkeypatch.setattr(repo, "emissao_relatorio", emitir)
     return emitidos
@@ -2005,11 +2005,14 @@ def test_emissao_relatorio_registra_codigo_e_reverte_falha_do_pdf(monkeypatch, p
     conn = contexto.__enter__.return_value
     codigo = f'{"RP" if parcial else "RF"}-{numero:06d}'
     conn.execute.return_value.fetchone.side_effect = [
-        {"numero": numero}, {"codigo": codigo}, {"numero": numero + 1}, {"codigo": codigo}]
+        {"numero": numero}, {"codigo": codigo}] * 3
     monkeypatch.setattr(repo, "get_connection", lambda: contexto)
     with repo.emissao_relatorio(CONFIG_ID, parcial) as recebido:
         assert recebido == codigo
-    assert conn.execute.call_args.args[1] == (codigo, parcial, CONFIG_ID)
+    assert conn.execute.call_args.args[1] == (codigo, parcial, "pdf", CONFIG_ID)
+    with repo.emissao_relatorio(CONFIG_ID, parcial, "csv"):
+        pass
+    assert conn.execute.call_args.args[1] == (codigo, parcial, "csv", CONFIG_ID)
     assert contexto.__exit__.call_args.args[0] is None
     contexto.__exit__.return_value = False
     with pytest.raises(ValueError, match="Falha ao gerar PDF"):
@@ -2077,8 +2080,10 @@ def test_relatorio_pdf_da_parcial_identifica_recebidas_e_usa_nome_do_julgamento(
     assert len(leitor.pages) <= 4
     texto = " ".join("\n".join(p.extract_text() for p in leitor.pages).split())
     secoes = ["1 Colaboradores", "2 Notas e pesos de critérios e dimensões",
-              "3 Parâmetros de cálculo", "4 Resultados"]
+              "3 Parâmetros de cálculo", "4 Resultados", "4.1 Ranking das dimensões",
+              "4.2 Ranking dos critérios em cada dimensão", "4.3 Ranking global dos critérios"]
     assert [texto.index(secao) for secao in secoes] == sorted(texto.index(secao) for secao in secoes)
+    assert "100,00% (único)" in texto and "critério único (Social)" in texto
     listagem = texto.split("Julgadores incluídos no cálculo", 1)[1].split("RC individual:", 1)[0]
     assert listagem.count("Cód. Colaborador RC") == 3
     assert "Código do relatório: RP-000001" in texto
@@ -2098,7 +2103,7 @@ def test_relatorio_pdf_da_parcial_identifica_recebidas_e_usa_nome_do_julgamento(
     assert service.relatorio_pdf_analise(CONFIG_ID)[1] == b"RP-000002"
     service.analise_repo.get_by_id(CONFIG_ID)["estatisticas_analise"]["parcial"] = False
     assert service.relatorio_pdf_analise(CONFIG_ID)[1] == b"RF-000001"
-    assert [codigo for _, _, codigo in emitidos] == ["RP-000001", "RP-000002", "RF-000001"]
+    assert [codigo for _, _, codigo, _ in emitidos] == ["RP-000001", "RP-000002", "RF-000001"]
     dados = service._dados_relatorio_pesos_globais(
         service.analise_repo.get_by_id(CONFIG_ID), service.repo.get_ambiente_by_id(CONFIG_ID), service.repo.list_respostas(CONFIG_ID))
     assert not dados["parcial"] and (dados["respostas_recebidas"], dados["convidados"]) == (2, 3)
@@ -2136,6 +2141,91 @@ def test_rota_do_relatorio_pdf_entrega_attachment(monkeypatch):
     assert resposta.headers["content-type"] == "application/pdf"
     assert 'filename="Workshop_PLI-SP_2050_relatorio_parcial_pesos_globais.pdf"' in resposta.headers["content-disposition"]
     assert resposta.content.startswith(b"%PDF")
+
+
+def _linhas_csv(conteudo: bytes) -> list[dict[str, str]]:
+    import csv as modulo_csv
+    import io
+    from api.services import relatorio_pesos_globais_csv as planilha
+    texto = conteudo.decode("utf-8")
+    assert texto.startswith("\ufeff")
+    leitor = modulo_csv.DictReader(io.StringIO(texto[1:]), delimiter=";")
+    assert leitor.fieldnames == planilha.COLUNAS
+    linhas = list(leitor)
+    assert all(None not in linha and len(linha) == len(planilha.COLUNAS) for linha in linhas)
+    return linhas
+
+
+def _campos(linha, *colunas):
+    return [linha[coluna] for coluna in colunas]
+
+
+def test_csv_do_ranking_coletivo_e_tabela_unica_por_julgador_e_par(monkeypatch):
+    _ranking_parcial_de_duas_respostas(monkeypatch)
+    monkeypatch.setattr(service.repo, "list_respostas", lambda _: [
+        *service.analise_repo.get_by_id(CONFIG_ID)["estatisticas_analise"]["respostas_snapshot"],
+        {"id": "p", "nome_completo": "Paulo", "email": "p@x.gov.br", "instituicao": "DER", "status": "em_preenchimento",
+         "estatisticas": {"julgamento_dimensoes": {"resultado": {"CR": 0}}}}])
+    emitidos = _emissoes_pdf_falsas(monkeypatch)
+    resposta = _client_autenticado().get(f"/api/ahp/comparacao-colaborativa/analises/{CONFIG_ID}/relatorio.csv")
+    assert resposta.status_code == 200, resposta.text
+    assert emitidos == [(CONFIG_ID, True, "RP-000001", "csv")]
+    assert resposta.headers["content-type"].startswith("text/csv")
+    assert 'filename="Workshop_PLI-SP_2050_dados_analise_ahp.csv"' in resposta.headers["content-disposition"]
+    linhas = _linhas_csv(resposta.content)
+    assert {linha["Código do relatório"] for linha in linhas} == {"RP-000001"}
+    assert {linha["Julgamento"] for linha in linhas} == {"Workshop PLI-SP 2050 (JUL-1)"}
+    assert {linha["Medida de tendência central"] for linha in linhas} == {"Média geométrica dos índices"}
+    assert [_campos(l, "Código do julgador", "Etapa do par", "Dimensão", "Elemento 1", "Elemento 2", "Índice do julgador")
+            for l in linhas] == [
+        ["J1", "Dimensões", "", "Financeira", "Social", "3,0000"],
+        ["J2", "Dimensões", "", "Financeira", "Social", "0,3333"],
+        ["J1", "Critérios", "Financeira", "Custo", "Prazo", "3,0000"],
+        ["J2", "Critérios", "Financeira", "Custo", "Prazo", "5,0000"],
+        ["", "", "", "", "", ""],
+        ["", "", "", "", "", ""],
+    ]
+    dimensao, criterio = linhas[0], linhas[2]
+    assert _campos(dimensao, "Média aritmética", "Média geométrica", "Mínimo", "Máximo", "Valor aplicado") == [
+        "1,6667", "1,0000", "0,3333", "3,0000", "1,0000"]
+    assert _campos(dimensao, "RC individual da matriz", "RC da matriz agregada", "Situação da matriz agregada",
+                   "Peso agregado do elemento 1 (%)", "Peso agregado do elemento 2 (%)") == [
+        "0,0000", "0,0000", "Consistente", "50,0000", "50,0000"]
+    assert criterio["Valor aplicado"] == "3,8730" and criterio["Peso agregado do elemento 1 (%)"] == "79,4787"
+    assert not any(l["Elemento 1"] == "Acesso" for l in linhas), "Critério único não tem par"
+    assert [_campos(l, "Nome", "Instituição", "Situação da resposta", "Etapa das dimensões", "Etapa dos critérios",
+                    "Incluído no cálculo") for l in (linhas[0], linhas[4], linhas[5])] == [
+        ["Ana", "", "Enviada", "Concluída", "Concluída", "Sim"],
+        ["Paulo", "DER", "Em preenchimento", "Concluída", "Em andamento", "Não"],
+        ["", "", "Não iniciada", "Não iniciada", "Não iniciada", "Não"],
+    ]
+    assert linhas[5]["E-mail"] == "c@x.gov.br"
+
+
+def test_csv_pareado_identifica_etapa_unica_e_participantes_sem_resposta():
+    from api.services import relatorio_pesos_globais_csv as planilha
+    criterios = [{"Critério": nome, "Dimensão": nome} for nome in ("Social", "=Financeira")]
+    ambiente = {"id": CONFIG_ID, "nome": "Dimensões", "modo_comparacao": "dimensoes", "criterios": criterios,
+                "convites": [{"email": "a@x.gov.br"}, {"email": "z@x.gov.br"}]}
+    ana = {"id": "a", "nome_completo": "Ana", "email": "a@x.gov.br", "instituicao": "SEMIL", "status": "enviada",
+           "matriz_comparacao": [[1, 3], [1 / 3, 1]]}
+    pendente = {"id": "p", "nome_completo": "Paulo", "email": "p@x.gov.br", "instituicao": "DER",
+                "status": "em_preenchimento", "matriz_comparacao": [[1, None], [None, 1]]}
+    analise = {"nome": "Pesos", "codigo": "ANL-1", "metodo_agregacao": "aij_media_geometrica", "pesos_consolidados": [.25, .75],
+               "matriz_consolidada": [[1, 1 / 3], [3, 1]], "lambda_max": 2, "indice_consistencia": 0, "indice_aleatorio": 0,
+               "razao_consistencia": 0, "consistente": True, "rc_maximo": .1, "estatisticas_analise": {"criterios_atribuidos": criterios}}
+    linhas = _linhas_csv(planilha.csv_pareado(analise, ambiente, [ana], respostas_atuais=[ana, pendente], inscricoes=[],
+                                              codigo="RF-000009"))
+    assert {linha["Código do relatório"] for linha in linhas} == {"RF-000009"}
+    assert [_campos(l, "Código do julgador", "Nome", "Instituição", "Situação da resposta", "Etapa das dimensões",
+                    "Etapa dos critérios", "Incluído no cálculo", "Etapa do par") for l in linhas] == [
+        ["J1", "Ana", "SEMIL", "Enviada", "Concluída", "Não se aplica", "Sim", "Dimensões"],
+        ["", "Paulo", "DER", "Em preenchimento", "Em andamento", "Não se aplica", "Não", ""],
+        ["", "", "", "Não iniciada", "Não iniciada", "Não se aplica", "Não", ""],
+    ]
+    assert _campos(linhas[0], "Par", "Elemento 1", "Elemento 2", "Índice do julgador", "Valor aplicado",
+                   "Peso agregado do elemento 1 (%)", "Peso agregado do elemento 2 (%)") == [
+        "Par 1", "Social", "'=Financeira", "3,0000", "0,3333", "25,0000", "75,0000"]
 
 
 def _cenario_exogenos(monkeypatch, modo_origem="duas_etapas"):
@@ -2352,12 +2442,21 @@ def test_calculo_e_pdf_admitem_somente_exogenos_com_coortes_distintas(monkeypatc
     assert "JE2" in texto and "JE3" in texto and "Origem" in texto
     assert "exógenos" in texto and "observações" in texto and "imputados" in texto
     principal, anexo = texto.split("Anexo A", 1)
-    assert "Comparações pareadas por par" not in principal and "Ranking dos pesos globais" in principal
+    assert "Comparações pareadas por par" not in principal and "Ranking global dos critérios" in principal
     assert "Código do relatório: RF-000001" in principal
     assert "Cálculo final" in principal and "Participantes sem resposta" in principal
     assert "Prazo de preenchimento" in principal
     assert "Registro da inclusão" in anexo
     assert CONFIG_ID not in "".join(principal.split()) and CONFIG_ID in "".join(anexo.split())
+    monkeypatch.setattr(repo, "list_respostas", lambda _: respostas)
+    linhas = _linhas_csv(service.relatorio_csv_analise(AMBIENTE_ID)[1])
+    assert {linha["Código do relatório"] for linha in linhas} == {"RF-000002"}, "CSV consome a numeração após o PDF"
+    assert [_campos(l, "Código do julgador", "Nome", "Instituição", "Tipo de julgador", "Julgamento de origem",
+                    "Etapa das dimensões", "Etapa dos critérios", "Incluído no cálculo", "Etapa do par") for l in linhas[:2]] == [
+        ["JE2", "Especialista exógeno", "Instituição de origem", "Exógeno", "Origem", "Concluída", "Não participa", "Sim", "Dimensões"],
+        ["JE3", "Especialista exógeno", "Instituição de origem", "Exógeno", "Origem", "Não participa", "Concluída", "Sim", "Critérios"],
+    ]
+    assert len(linhas) == 3 and _campos(linhas[2], "E-mail", "Situação da resposta", "Par") == ["interno@x.gov.br", "Não iniciada", ""]
     from api.services import relatorio_pesos_globais_pdf as relatorio
     from reportlab.pdfgen.canvas import Canvas
 
@@ -2634,3 +2733,78 @@ var dadosComparacao={atual_nome:'Atual',exogeno_nome:'Externo',
     result = subprocess.run(["node", "-"], input=harness + funcoes + checks,
                             text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_secoes_resultados_e_csv_no_navegador(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        ["node", str(root / "tests" / "browser" / "central-respostas-pesos-csv.cjs")],
+        cwd=root, env={**os.environ, "SICARD_TEST_PYTHON": sys.executable,
+                       "SICARD_TEST_SCREENSHOT_DIR": str(tmp_path)},
+        text=True, capture_output=True, check=False, timeout=180,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+NOMES_PESSOAS = [
+    ("SERGIO AUGUSTO PERES DUAILIBE", "Sergio Augusto Peres Duailibe"),
+    ("  joão DA silva   júnior ", "João da Silva Júnior"),
+    ("Marcelo De Afonseca e Silva", "Marcelo de Afonseca e Silva"),
+    ("ana d'ávila", "Ana D'Ávila"),
+    ("jean-pierre dos santos", "Jean-Pierre dos Santos"),
+    ("pedro ii", "Pedro II"),
+    ("Karin Van de Bilt", "Karin Van de Bilt"),
+    ("de souza", "De Souza"),
+]
+
+
+def test_nomes_de_pessoas_sao_formatados_na_api_e_na_interface_com_a_mesma_regra():
+    import json
+    import subprocess
+    from pathlib import Path
+    from api.schemas.comparacao_colaborativa import ConviteColaborativoSchema, IdentificacaoColaboradorSchema
+    from api.schemas.email import DestinatarioDivulgacaoSchema
+    from api.services.nome_pessoa import formatar_nome_pessoa
+
+    assert [formatar_nome_pessoa(bruto) for bruto, _ in NOMES_PESSOAS] == [esperado for _, esperado in NOMES_PESSOAS]
+    assert IdentificacaoColaboradorSchema(nome_completo="LUIZ NOTARI", email="a@x.gov.br", instituicao="DER").nome_completo == "Luiz Notari"
+    assert ConviteColaborativoSchema(email="a@x.gov.br", nome="adriane steigleder motta").nome == "Adriane Steigleder Motta"
+    assert DestinatarioDivulgacaoSchema(destinatario="a@x.gov.br", nome="ERNESTO SAMPAIO").nome == "Ernesto Sampaio"
+    with pytest.raises(ValueError):
+        IdentificacaoColaboradorSchema(nome_completo="   ", email="a@x.gov.br", instituicao="DER")
+    script = (Path(__file__).resolve().parents[1] / "assets" / "js" / "nome-pessoa.js").read_text(encoding="utf-8")
+    codigo = ("const vm=require('vm');const ctx={window:{},document:{addEventListener(){}}};vm.runInNewContext(" + json.dumps(script) +
+              ",ctx);process.stdout.write(JSON.stringify(" + json.dumps([b for b, _ in NOMES_PESSOAS]) + ".map(ctx.window.SicardNomePessoa.formatar)))")
+    saida = subprocess.run(["node", "-e", codigo], capture_output=True, check=True)
+    assert json.loads(saida.stdout.decode("utf-8")) == [esperado for _, esperado in NOMES_PESSOAS]
+
+
+def test_codigo_da_analise_identifica_parcial_e_final(monkeypatch):
+    import re
+    assert re.fullmatch(r"ANL-PAR-[0-9A-F]{12}", service._codigo_analise(True))
+    assert re.fullmatch(r"ANL-FNL-[0-9A-F]{12}", service._codigo_analise(False))
+    assert _ranking_parcial_de_duas_respostas(monkeypatch)["codigo"].startswith("ANL-PAR-")
+
+
+def test_analises_informam_nome_e_tipo_de_quem_calculou(monkeypatch):
+    from api.repositories import sigma_usuario_repository
+    linha = {"id": CONFIG_ID, "ambiente_id": AMBIENTE_ID, "codigo": "ANL-FNL-ABC", "nome": "Pesos", "metodo_agregacao": "aij_media_geometrica",
+             "rc_maximo": .1, "excluir_inconsistentes": True, "matriz_consolidada": [[1]], "pesos_consolidados": [1],
+             "lambda_max": 1, "indice_consistencia": 0, "indice_aleatorio": 0, "razao_consistencia": 0, "consistente": True,
+             "status": "calculada", "resposta_ids": [], "criado_por": HIERARQUIZACAO_ID}
+    monkeypatch.setattr(service.analise_repo, "list_by_ambiente", lambda _: [linha, {**linha, "id": AMBIENTE_ID, "criado_por": None}])
+    monkeypatch.setattr(sigma_usuario_repository, "autores_por_ids", lambda ids: {
+        HIERARQUIZACAO_ID: {"nome": "Ana Gestora", "tipo_usuario": "GESTOR"}})
+    analises = service.listar_analises(AMBIENTE_ID)
+    assert (analises[0].criado_por_nome, analises[0].criado_por_tipo) == ("Ana Gestora", "Gestor")
+    assert (analises[1].criado_por_nome, analises[1].criado_por_tipo) == (None, None)
+
+    def indisponivel(_ids):
+        raise OSError("SIGMA fora do ar")
+    monkeypatch.setattr(sigma_usuario_repository, "autores_por_ids", indisponivel)
+    assert service.listar_analises(AMBIENTE_ID)[0].criado_por_nome is None

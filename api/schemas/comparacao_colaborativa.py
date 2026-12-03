@@ -19,6 +19,11 @@ def _validar_cabecalho_email(valor: object) -> object:
     return valor
 
 
+def _nome_pessoa(valor: object) -> object:
+    from api.services.nome_pessoa import formatar_nome_pessoa
+    return formatar_nome_pessoa(valor) if isinstance(valor, str) else valor
+
+
 class ConviteColaborativoSchema(BaseModel):
     email: str = Field(..., min_length=3, max_length=320)
     # Nome informado no convite; sem cadastro de usuarios, e a unica origem do
@@ -26,6 +31,8 @@ class ConviteColaborativoSchema(BaseModel):
     nome: str | None = Field(None, max_length=200)
     instituicao: str | None = Field(None, max_length=300)
     dimensoes: list[str] | None = Field(None, min_length=1)
+
+    _nome = field_validator("nome", mode="before")(_nome_pessoa)
 
 
 class AmbienteColaborativoCreateSchema(BaseModel):
@@ -167,6 +174,8 @@ class IdentificacaoColaboradorSchema(BaseModel):
     email: str = Field(..., min_length=3, max_length=320)
     instituicao: str = Field(..., min_length=2, max_length=300)
 
+    _nome = field_validator("nome_completo", mode="before")(_nome_pessoa)
+
 
 class InscricaoPublicaSchema(BaseModel):
     nome_completo: str | None = Field(None, min_length=2, max_length=200)
@@ -178,6 +187,8 @@ class InscricaoPublicaSchema(BaseModel):
     @classmethod
     def remover_espacos(cls, valor):
         return valor.strip() if isinstance(valor, str) else valor
+
+    _nome = field_validator("nome_completo", mode="before")(_nome_pessoa)
 
 
 class TokenAcessoColaborativoSchema(BaseModel):
@@ -215,6 +226,8 @@ class RespostaColaborativaUpdateSchema(BaseModel):
     nome_completo: str | None = Field(None, min_length=2, max_length=200)
     email: str | None = Field(None, min_length=3, max_length=320)
     instituicao: str | None = Field(None, min_length=2, max_length=300)
+
+    _nome = field_validator("nome_completo", mode="before")(_nome_pessoa)
 
 
 class RespostaColaborativaResponseSchema(BaseModel):
@@ -319,3 +332,5 @@ class AnaliseColaborativaResponseSchema(BaseModel):
     convidados:  int | None = None
     calculado_em:  str | None = None
     pesos_criterios:  list[PesoCriterioSchema] = Field(default_factory=list)
+    criado_por_nome: str | None = None
+    criado_por_tipo: str | None = None

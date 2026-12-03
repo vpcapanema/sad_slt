@@ -319,7 +319,7 @@ const BASE = process.env.SICARD_BROWSER_BASE_URL || 'http://127.0.0.1:8083';
  assert.match(writes.at(-1).path, /j2\/pesos-globais$/);
  assert.deepEqual(writes.at(-1).data.percentuais_dimensoes, {Financeira:60,Social:40});
  assert.deepEqual(writes.at(-1).data.analises_locais, {Financeira:'local0',Social:'local1'});
- await page.locator('#ami-global-results tbody tr').first().getByText(/45%/).first().waitFor();
+ await page.locator('#ami-global-result-detail tbody tr').first().getByText(/45%/).first().waitFor();
  assert.equal(await globais.getByRole('button', {name:'Homologar pesos globais'}).isVisible(),true);
  await closeFeedback();
  await page.locator('#ami-global-source').selectOption('ahp');

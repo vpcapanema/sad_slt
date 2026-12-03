@@ -62,16 +62,17 @@
       };
       selectAll.onchange=()=>changeSelection(state.filtered,selectAll.checked);
       controls.children[1].onclick=()=>changeSelection(state.rows,false);
-      controls.children[0].onclick=()=>{
+      state.exportCsv=(rows)=>{
         const quote=value=>'"'+String(value).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
         const indices=headers.map((h,i)=>i).filter(i=>!headers[i].querySelector('input'));
-        const csv=[indices.map(i=>headers[i].textContent.trim()),...selected().map(row=>indices.map(i=>state.text(row,i)))].map(row=>row.map(quote).join(';')).join('\r\n');
+        const csv=[indices.map(i=>headers[i].textContent.trim()),...rows.map(row=>indices.map(i=>state.text(row,i)))].map(row=>row.map(quote).join(';')).join('\r\n');
         const titulo = document.getElementById(table.getAttribute('aria-labelledby'))?.textContent;
         const nomeTabela = table.dataset.produtoExportacao || (hasLabel ? label.textContent
           : table.getAttribute('aria-label') || titulo || table.caption?.textContent || body.id);
         const nome = SicardNomeArquivo.gerar(table.dataset.registroExportacao, nomeTabela || 'registros selecionados', 'csv', document.title);
         const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       };
+      controls.children[0].onclick=()=>state.exportCsv(selected());
       state.draw = () => {
         const rows = state.sort(state.rows.filter(row => SLTTable.matches(prefix,state.text(row,Number(column.value)) === (value.value === '__empty__' ? '' : value.value),column.value !== '' && Boolean(value.value))));
         state.filtered=rows;

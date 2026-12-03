@@ -9,20 +9,28 @@ task = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(task)
 
 
-def test_opens_only_edge_without_overriding_profile(tmp_path, monkeypatch):
-    executable = Mock(return_value=tmp_path / 'msedge.exe')
+def test_opens_only_firefox_without_overriding_profile(tmp_path, monkeypatch):
+    executable = Mock(return_value=tmp_path / 'firefox.exe')
     monkeypatch.setattr(task, 'browser_executable', executable)
     popen = Mock()
     monkeypatch.setattr(task.subprocess, 'Popen', popen)
     task.open_browsers()
-    executable.assert_called_once_with('Edge')
+    executable.assert_called_once_with('Firefox')
     popen.assert_called_once()
-    assert popen.call_args.args[0] == [str(tmp_path / 'msedge.exe'), 'http://127.0.0.1:8083/']
+    assert popen.call_args.args[0] == [str(tmp_path / 'firefox.exe'), '-new-tab', 'http://127.0.0.1:8083/']
     assert list(tmp_path.iterdir()) == []
     popen.reset_mock()
     executable.return_value = None
     task.open_browsers()
     popen.assert_not_called()
+
+
+def test_localiza_firefox_em_program_files(tmp_path, monkeypatch):
+    firefox = tmp_path / 'Mozilla Firefox' / 'firefox.exe'
+    firefox.parent.mkdir()
+    firefox.write_bytes(b'')
+    monkeypatch.setenv('PROGRAMFILES', str(tmp_path))
+    assert task.browser_executable('Firefox') == firefox
 
 
 def test_browser_opens_only_after_this_server_and_homepage_ready(monkeypatch):

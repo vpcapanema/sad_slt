@@ -86,6 +86,9 @@ def sessoes_sinteticas(monkeypatch):
     monkeypatch.setattr(session_repository, "revoke", revoke)
     monkeypatch.setattr(session_repository, "revoke_user", revoke_user)
     monkeypatch.setattr(sigma_usuario_repository, "find_active_by_id", lambda uid: accounts.get(uid))
+    monkeypatch.setattr(sigma_usuario_repository, "autores_por_ids", lambda ids: {
+        str(i): {"nome": accounts[str(i)]["nome_pessoa"], "tipo_usuario": accounts[str(i)]["tipo_usuario"]}
+        for i in ids if i and str(i) in accounts})
     return sessions, accounts
 
 

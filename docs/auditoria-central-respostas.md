@@ -79,3 +79,77 @@ bloqueio dos handlers de cálculo/homologação, habilitação da edição e ret
 
 Os testes utilizam respostas de API simuladas; não alteram registros reais,
 não homologam análises reais e não enviam e-mails.
+
+## Seção 6: tabela das análises gravadas — 03/12/2026
+
+A coluna **Criado por** (grupo P) informa o nome e o tipo do usuário que executou
+o cálculo, obtidos do SIGMA a partir de `criado_por`; se o SIGMA estiver
+indisponível, a tabela é exibida com a coluna vazia.
+
+Os códigos das análises mantêm o prefixo `ANL` e indicam o tipo de cálculo no
+segmento seguinte: `ANL-PAR-…` (parcial) e `ANL-FNL-…` (final). A migração
+`197_codigo_tipo_analise_ahp.sql` renomeia as análises existentes preservando o
+identificador e impõe a correspondência entre o código e a coluna `parcial`;
+deve ser aplicada após o deploy do código que gera o novo formato. Os registros
+de emissão de relatórios conservam o código impresso no documento emitido.
+
+Nomes de pessoas (colaboradores, inscritos, convidados e destinatários) são
+padronizados na API e na interface (`api/services/nome_pessoa.py` e
+`assets/js/nome-pessoa.js`): inicial maiúscula em cada nome, partículas
+portuguesas (da, das, de, do, dos, e) em minúsculas fora do início, numerais
+romanos em maiúsculas e espaços repetidos removidos. Os registros existentes são
+corrigidos por `scripts/normalizar_nomes_pessoas_ahp.py`, inclusive nas
+fotografias das respostas guardadas nas análises; sem `--aplicar`, o script
+apenas lista as alterações.
+
+O seletor “Pesos globais gravados” foi substituído pela tabela das análises
+gravadas, no padrão das tabelas da Central (filtro, botões de grupos de colunas,
+seletores, zebrado, barra de controles, paginador e contador), nos layouts v1 e v2.
+Cada linha é uma análise; as colunas trazem nome, código, situação, tipo de
+cálculo, medida de agregação, base dos pesos, data do cálculo, respostas
+incluídas, RC das dimensões, maior RC dos critérios e consistência. Os grupos
+“Parâmetros do cálculo” (P) e “Respostas e consistência” (C) podem ser ocultados.
+O resultado não é carregado automaticamente: o usuário seleciona uma única
+análise e usa **Visualizar a análise selecionada**; o gráfico, a tabela dos pesos
+e os botões de homologação, PDF e CSV aparecem abaixo. Após um novo cálculo, a
+análise recém-gravada é exibida; a análise em exibição é preservada quando a
+tela é atualizada.
+
+## Resultados de julgamentos de uma etapa e exportação CSV — 03/12/2026
+
+Julgamentos somente de critérios ou somente de dimensões mantêm a seção
+**Consolidação das respostas** e passam a apresentar a seção **Pesos globais —
+resultados** com os pesos da matriz consolidada, sem multiplicação entre
+dimensões e critérios. O cálculo AHP e os registros existentes são preservados.
+Julgamentos de dimensões identificam os itens pelo código DM.
+
+O botão **Baixar CSV**, ao lado do relatório PDF, obtém do servidor
+(`/api/ahp/comparacao-colaborativa/analises/{id}/relatorio.csv`) uma tabela
+única, com um cabeçalho e uma linha por julgador e par, na mesma fotografia de
+respostas do PDF, pronta para filtros e tabelas dinâmicas. Colunas:
+
+- identificação: código do relatório, julgamento, análise, tipo de cálculo e
+  medida de tendência central. Cada exportação consome a numeração RP (parcial)
+  ou RF (final) do PDF e é registrada em `ahp.comparacao_colaborativa_relatorio`
+  com `formato = 'csv'` (migração `196_formato_relatorios_ahp.sql`);
+- julgador: código, nome, e-mail, instituição, tipo (intrínseco ou exógeno),
+  julgamento de origem, situação da resposta, situação nas etapas de dimensões
+  e de critérios e inclusão no cálculo;
+- par: etapa (dimensões ou critérios), dimensão, número do par, elementos 1 e 2,
+  índice do julgador e RC individual da matriz correspondente;
+- agregação do par: média aritmética, média geométrica, mediana, moda, mínimo,
+  máximo e valor aplicado pela medida da análise;
+- matriz agregada: RC, situação de consistência e pesos agregados dos dois elementos.
+
+Participantes que não entraram no cálculo (respostas em preenchimento e
+convidados ou inscritos sem resposta) ocupam uma linha cada, com as colunas do
+par vazias. Critério único na dimensão não gera par. Análises de etapa única
+(somente critérios ou somente dimensões) usam as mesmas colunas. Na composição
+manual por grupos, sem respostas associadas ao cálculo, o botão exporta todas as
+linhas da tabela exibida. O arquivo usa ponto e vírgula, decimal com vírgula e
+UTF-8 com BOM; textos iniciados por operadores de fórmula são protegidos.
+
+No PDF do ranking coletivo, a seção 4 apresenta 4.1 Ranking das dimensões,
+4.2 Ranking dos critérios em cada dimensão e 4.3 Ranking global dos critérios.
+Critérios únicos na dimensão são indicados, com nota de que o peso global é
+igual ao peso da dimensão.

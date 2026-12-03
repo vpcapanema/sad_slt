@@ -90,6 +90,12 @@ class DestinatarioDivulgacaoSchema(EmailTesteSchema):
     nome: str = Field(min_length=1, max_length=200)
     instituicao: str | None = Field(None, max_length=300)
 
+    @field_validator("nome", mode="before")
+    @classmethod
+    def formatar_nome(cls, valor: object) -> object:
+        from api.services.nome_pessoa import formatar_nome_pessoa
+        return formatar_nome_pessoa(valor) if isinstance(valor, str) else valor
+
 
 class ListaDivulgacaoSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")

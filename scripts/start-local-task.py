@@ -1,4 +1,4 @@
-"""Servidor Windows e pagina inicial no perfil atual do Edge."""
+"""Servidor Windows e pagina inicial no perfil atual do Firefox."""
 from __future__ import annotations
 
 import argparse
@@ -23,32 +23,36 @@ def say(message):
     print(f'[SICARD local] {message}', flush=True)
 
 
+EXECUTAVEIS = {'Chrome': ('Google/Chrome/Application/chrome.exe', 'chrome.exe'),
+               'Edge': ('Microsoft/Edge/Application/msedge.exe', 'msedge.exe'),
+               'Firefox': ('Mozilla Firefox/firefox.exe', 'firefox.exe')}
+
+
 def browser_executable(name):
-    relative = {'Chrome': 'Google/Chrome/Application/chrome.exe',
-                'Edge': 'Microsoft/Edge/Application/msedge.exe'}[name]
+    relative, comando = EXECUTAVEIS[name]
     for env in ('PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA'):
         if os.environ.get(env):
             path = Path(os.environ[env]) / relative
             if path.is_file():
                 return path
-    found = shutil.which('chrome.exe' if name == 'Chrome' else 'msedge.exe')
+    found = shutil.which(comando)
     return Path(found) if found else None
 
 
 def open_browsers(url=URL + '/'):
-    """Delega ao Edge a abertura no perfil atual, sem criar ou alterar perfis."""
-    executable = browser_executable('Edge')
+    """Delega ao Firefox a abertura em nova aba do perfil atual, sem criar ou alterar perfis."""
+    executable = browser_executable('Firefox')
     if not executable:
-        say(f'Edge nao encontrado. Servidor continua em {url}')
+        say(f'Firefox nao encontrado. Servidor continua em {url}')
         return
     try:
         subprocess.Popen(
-            [str(executable), url],
+            [str(executable), '-new-tab', url],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        say('Pagina inicial enviada ao Edge, usando o perfil atual.')
+        say('Pagina inicial enviada ao Firefox, usando o perfil atual.')
     except OSError as error:
-        say(f'Nao foi possivel abrir o Edge ({type(error).__name__}). Servidor continua em {url}')
+        say(f'Nao foi possivel abrir o Firefox ({type(error).__name__}). Servidor continua em {url}')
 
 
 def open_when_ready(server, stopped, timeout=180):
@@ -67,7 +71,7 @@ def open_when_ready(server, stopped, timeout=180):
                 with opener.open(URL + '/assets/js/admin-api.js', timeout=3) as response:
                     login_script = response.status == 200 and b'authRequest' in response.read()
                 if healthy and homepage and session_endpoint and login_script and not stopped.is_set():
-                    say('Servidor e pagina inicial disponiveis. Abrindo no Edge com o perfil atual.')
+                    say('Servidor e pagina inicial disponiveis. Abrindo no Firefox com o perfil atual.')
                     open_browsers()
                     return
             except (OSError, ValueError):
@@ -135,7 +139,7 @@ def verificar_prontidao():
 def main():
     parser = argparse.ArgumentParser(description='Inicia ou verifica o servidor SICARD local.')
     parser.add_argument('--check', action='store_true', help='Consulta a prontidão do servidor em execução.')
-    parser.add_argument('--no-browser', action='store_true', help='Inicia sem abrir o Edge.')
+    parser.add_argument('--no-browser', action='store_true', help='Inicia sem abrir o Firefox.')
     options = parser.parse_args()
     if options.check:
         verificar_prontidao()

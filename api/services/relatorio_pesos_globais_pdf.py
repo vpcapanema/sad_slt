@@ -420,13 +420,54 @@ def _tabela_consistencia(e, dados):
     return _tabela_ajustada(e, linhas, direita=(1, 2))
 
 
+def _tabela_ranking_dimensoes(e, dados):
+    quantidade = {g['dimensao']: len(g['criterios']) for g in dados['grupos']}
+    pesos = [float(p) for p in dados['pesos_dimensoes']]
+    ordem = sorted(range(len(pesos)), key=lambda i: -pesos[i])
+    linhas = [['Rank', 'Cód.', 'Dimensão', 'Nº de critérios', 'Peso da dimensão']] + [
+        [posicao, f'D{i + 1}', dados['dimensoes'][i], quantidade.get(dados['dimensoes'][i], 0), _pct(pesos[i])]
+        for posicao, i in enumerate(ordem, 1)]
+    linhas.append(['\u00a0', '\u00a0', 'Soma dos pesos das dimensões', '\u00a0', _pct(sum(pesos))])
+    tabela = _tabela_ajustada(e, linhas, direita=(3, 4))
+    tabela.setStyle(TableStyle([('LINEABOVE', (0, -1), (-1, -1), .8, estilo.VERDE),
+                                ('BACKGROUND', (0, -1), (-1, -1), estilo.AZUL_CLARO)]))
+    return tabela
+
+
+def _tabela_ranking_por_dimensao(e, dados):
+    """Critérios ordenados pelo peso local dentro da própria dimensão; dimensões na ordem do seu peso."""
+    globais = {r['indice']: r for r in dados['criterios']}
+    peso_dimensao = dict(zip(dados['dimensoes'], (float(p) for p in dados['pesos_dimensoes']), strict=True))
+    linhas = [['Dimensão', 'Pos.', 'Cód.', 'Critério', 'Peso local', 'Peso global']]
+    for grupo in sorted(dados['grupos'], key=lambda g: -peso_dimensao[g['dimensao']]):
+        unico = len(grupo['criterios']) == 1
+        ordem = sorted(range(len(grupo['criterios'])), key=lambda k: -float(grupo['pesos'][k]))
+        for posicao, k in enumerate(ordem, 1):
+            linha = globais[grupo['indices'][k]]
+            linhas.append([grupo['dimensao'] if posicao == 1 else '\u00a0', posicao, linha['codigo'], linha['criterio'],
+                           _pct(grupo['pesos'][k]) + (' (único)' if unico else ''), _pct(linha['final'])])
+    return _tabela_ajustada(e, linhas, direita=(4, 5))
+
+
 def _secao_resultados(e, dados, cores):
+    unicos = [g['dimensao'] for g in dados['grupos'] if len(g['criterios']) == 1]
+    nota_unico = (' Em dimensão com critério único (' + ', '.join(unicos) + '), o peso local é 100% e o peso global '
+                  'é igual ao peso da dimensão; a posição desse critério no ranking global decorre da estrutura '
+                  'da matriz, sem comparação com outros critérios.') if unicos else ''
     return [
-        *_secao(e, '4', 'Resultados', 'Pesos globais dos critérios, ordenados do maior para o menor'),
+        *_secao(e, '4', 'Resultados', 'Ranking das dimensões, dos critérios em cada dimensão e dos pesos globais'),
+        KeepTogether([estilo._p(e, '4.1 Ranking das dimensões', 'h2'), _tabela_ranking_dimensoes(e, dados), Spacer(1, 3),
+                      estilo._p(e, 'Pesos obtidos na primeira etapa, pela comparação pareada das dimensões. '
+                                    'A soma dos pesos das dimensões é 100%.', 'nota')]),
+        Spacer(1, 8),
+        KeepTogether([estilo._p(e, '4.2 Ranking dos critérios em cada dimensão', 'h2'), _tabela_ranking_por_dimensao(e, dados),
+                      Spacer(1, 3),
+                      estilo._p(e, 'Peso local: peso do critério dentro da própria dimensão (soma 100% em cada dimensão).'
+                                + nota_unico, 'nota')]),
+        PageBreak(), estilo._p(e, '4.3 Ranking global dos critérios', 'h2'),
         _grafico_global(dados, cores), Spacer(1, 8),
-        PageBreak(), estilo._p(e, 'Ranking dos pesos globais', 'h2'),
         _tabela_ranking(e, dados), Spacer(1, 3),
-        estilo._p(e, 'Peso global = peso do critério × peso da dimensão. A soma dos pesos globais é 100%.', 'nota'),
+        estilo._p(e, 'Peso global = peso do critério × peso da dimensão. A soma dos pesos globais é 100%.' + nota_unico, 'nota'),
         KeepTogether([estilo._p(e, 'Consistência das matrizes agregadas', 'h2'), _tabela_consistencia(e, dados),
                       Spacer(1, 3),
                       estilo._p(e, 'RC acima do limite indica comparações que merecem revisão; λ máx. é o maior autovalor '
