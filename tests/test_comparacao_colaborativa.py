@@ -2183,23 +2183,15 @@ def test_csv_do_ranking_coletivo_tem_uma_linha_por_julgador_e_uma_coluna_por_par
         dimensoes, custo_prazo, "RC: Dimensões", "RC: Critérios de Financeira",
         "Peso da dimensão: Financeira (%)", "Peso da dimensão: Social (%)", "Peso local do critério: Custo (%)",
         "Peso local do critério: Prazo (%)", "Peso local do critério: Acesso (%)"]
-    assert [_campos(l, "Tipo de linha", "Código do julgador", "Nome", dimensoes, custo_prazo) for l in linhas] == [
-        ["Julgador", "J1", "Ana", "3,0000", "3,0000"],
-        ["Julgador", "J2", "Bia", "0,3333", "5,0000"],
-        ["Julgador", "", "Paulo", "", ""],
-        ["Julgador", "", "", "", ""],
-        ["Agregação", "", "Média aritmética", "1,6667", "4,0000"],
-        ["Agregação", "", "Média geométrica", "1,0000", "3,8730"],
-        ["Agregação", "", "Mediana", "1,6667", "4,0000"],
-        ["Agregação", "", "Moda", "1,6667", "4,0000"],
-        ["Agregação", "", "Mínimo", "0,3333", "3,0000"],
-        ["Agregação", "", "Máximo", "3,0000", "5,0000"],
-        ["Agregação", "", "Valor aplicado", "1,0000", "3,8730"],
-    ]
+    assert [_campos(l, "Código do julgador", "Nome", dimensoes, custo_prazo) for l in linhas] == [
+        ["J1", "Ana", "3,0000", "3,0000"],
+        ["J2", "Bia", "0,3333", "5,0000"],
+        ["", "Paulo", "", ""],
+        ["", "", "", ""],
+    ], "Além do cabeçalho, somente uma linha por julgador"
+    assert "Tipo de linha" not in linhas[0]
     assert _campos(linhas[0], "RC: Dimensões", "Peso da dimensão: Financeira (%)", "Peso local do critério: Custo (%)",
                    "Peso local do critério: Acesso (%)") == ["0,0000", "75,0000", "75,0000", "100,0000"]
-    assert _campos(linhas[-1], "RC: Dimensões", "Peso da dimensão: Financeira (%)", "Peso da dimensão: Social (%)",
-                   "Peso local do critério: Custo (%)") == ["0,0000", "50,0000", "50,0000", "79,4787"]
     assert [_campos(l, "Nome", "Instituição", "Situação da resposta", "Etapa das dimensões", "Etapa dos critérios",
                     "Incluído no cálculo") for l in (linhas[0], linhas[2], linhas[3])] == [
         ["Ana", "", "Enviada", "Concluída", "Concluída", "Sim"],
@@ -2233,8 +2225,6 @@ def test_csv_pareado_identifica_etapa_unica_e_participantes_sem_resposta():
     ]
     assert [_campos(l, "Nome", par, "Peso da dimensão: Social (%)") for l in linhas] == [
         ["Ana", "3,0000", "75,0000"], ["Paulo", "", ""], ["", "", ""],
-        *[[nome, "3,0000", ""] for nome in ("Média aritmética", "Média geométrica", "Mediana", "Moda", "Mínimo", "Máximo")],
-        ["Valor aplicado", "0,3333", "25,0000"],
     ]
 
 
@@ -2469,7 +2459,7 @@ def test_calculo_e_pdf_admitem_somente_exogenos_com_coortes_distintas(monkeypatc
     ]
     assert [bool(l[par_dimensoes]) for l in linhas[:2]] == [True, False]
     assert [bool(l[par_criterios]) for l in linhas[:2]] == [False, True]
-    assert len(linhas) == 3 + 7
+    assert len(linhas) == 3
     assert _campos(linhas[2], "E-mail", "Situação da resposta", par_dimensoes) == ["interno@x.gov.br", "Não iniciada", ""]
     from api.services import relatorio_pesos_globais_pdf as relatorio
     from reportlab.pdfgen.canvas import Canvas

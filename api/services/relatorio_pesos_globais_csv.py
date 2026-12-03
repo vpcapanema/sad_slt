@@ -1,13 +1,12 @@
 """CSV de uma análise AHP colaborativa em tabela única, pronta para filtros e tabelas dinâmicas.
 
-Cada linha é um julgador do julgamento, tenha ou não enviado a resposta: os incluídos no cálculo,
-as demais respostas e os participantes sem resposta, com a situação e as etapas de cada um. Cada
-par comparado (de dimensões ou de critérios em cada dimensão) ocupa uma coluna com o índice dado
-pelo julgador, seguida das colunas de RC e dos pesos de cada matriz. Fora do cálculo, os índices
-só aparecem quando a etapa está concluída. As linhas finais, marcadas como agregação, trazem as
-estatísticas de cada par, o valor aplicado, o RC e os pesos das matrizes agregadas. Usa a mesma
-fotografia de respostas do relatório em PDF. Separador ponto e vírgula, decimal com vírgula e
-UTF-8 com BOM.
+Além do cabeçalho, cada linha é um julgador do julgamento, tenha ou não enviado a resposta: os
+incluídos no cálculo, as demais respostas e os participantes sem resposta, com a situação e as
+etapas de cada um. Cada par comparado (de dimensões ou de critérios em cada dimensão) ocupa uma
+coluna com o índice dado pelo julgador, seguida das colunas de RC e dos pesos de cada matriz do
+julgador. Fora do cálculo, os índices só aparecem quando a etapa está concluída. Os resultados
+agregados constam do relatório em PDF. Usa a mesma fotografia de respostas do PDF. Separador ponto
+e vírgula, decimal com vírgula e UTF-8 com BOM.
 """
 from __future__ import annotations
 
@@ -24,12 +23,10 @@ MEDIDAS_PAREADAS = {"aij_media_aritmetica": "aritmetica", "aij_media_geometrica"
                     "aij_mediana": "mediana", "aij_moda": "moda"}
 COLUNAS_FIXAS = [
     "Código do relatório", "Julgamento", "Análise", "Tipo de cálculo", "Medida de tendência central",
-    "Tipo de linha", "Código do julgador", "Nome", "E-mail", "Instituição", "Tipo de julgador",
+    "Código do julgador", "Nome", "E-mail", "Instituição", "Tipo de julgador",
     "Julgamento de origem", "Situação da resposta", "Etapa das dimensões", "Etapa dos critérios",
     "Incluído no cálculo",
 ]
-ESTATISTICAS = ("Média aritmética", "Média geométrica", "Mediana", "Moda", "Mínimo", "Máximo")
-VALOR_APLICADO = "Valor aplicado"
 _ETAPA = {"dimensoes": 0, "criterios": 1}
 
 
@@ -65,16 +62,6 @@ def _situacao(resposta) -> str:
     return SITUACOES.get(status, status)
 
 
-def _estatistica(nome: str, notas: list[float]) -> float:
-    s = _servico()
-    return {
-        "Média aritmética": lambda: math.fsum(notas) / len(notas),
-        "Média geométrica": lambda: math.exp(math.fsum(math.log(v) for v in notas) / len(notas)),
-        "Mediana": lambda: s._mediana(notas), "Moda": lambda: s._moda_para_matriz(notas),
-        "Mínimo": lambda: min(notas), "Máximo": lambda: max(notas),
-    }[nome]()
-
-
 def _participantes(ambiente: dict, inscricoes: list[dict]) -> list[dict]:
     origem = inscricoes if ambiente.get("modo_participacao") == "publico" else (ambiente.get("convites") or [])
     return [{"nome_completo": p.get("nome") or p.get("nome_completo") or "", "email": p.get("email") or "",
@@ -84,7 +71,7 @@ def _participantes(ambiente: dict, inscricoes: list[dict]) -> list[dict]:
 def _julgador(codigo, resposta, base, incluido, etapas) -> dict[str, str]:
     exogeno = _exogeno(resposta)
     etapa_dimensoes, etapa_criterios = etapas(resposta)
-    return {"Tipo de linha": "Julgador", "Código do julgador": codigo,
+    return {"Código do julgador": codigo,
             "Nome": base.get("nome_completo") or base.get("nome") or "",
             "E-mail": base.get("email") or "", "Instituição": base.get("instituicao") or "",
             "Tipo de julgador": "Exógeno" if exogeno else "Intrínseco",
@@ -113,11 +100,10 @@ def _julgadores(incluidos, respostas_atuais, participantes, etapas) -> list[tupl
     return linhas
 
 
-def _bloco(etapa, titulo, rotulo_peso, elementos, indices, fonte, central, pesos, rc) -> dict[str, Any]:
+def _bloco(etapa, titulo, rotulo_peso, elementos, indices, fonte) -> dict[str, Any]:
     pares = [(a, b) for a in range(len(elementos)) for b in range(a + 1, len(elementos))]
     return {
-        "etapa": etapa, "indices": indices, "fonte": fonte, "pares": pares, "central": central,
-        "pesos": pesos, "rc": rc,
+        "etapa": etapa, "indices": indices, "fonte": fonte, "pares": pares,
         "colunas_pares": [f"{titulo} · Par {n}: {elementos[a]} × {elementos[b]}" for n, (a, b) in enumerate(pares, 1)],
         "coluna_rc": f"RC: {titulo}" if len(elementos) > 1 else None,
         "colunas_pesos": [f"{rotulo_peso}: {elemento} (%)" for elemento in elementos],
@@ -149,7 +135,6 @@ def _calculo_do_julgador(bloco: dict, resposta: dict) -> tuple[list[float], floa
 def _tabela(identificacao: dict[str, str], blocos: list[dict], julgadores, etapas_do_calculo) -> bytes:
     colunas = [*COLUNAS_FIXAS, *(c for b in blocos for c in b["colunas_pares"]),
                *(b["coluna_rc"] for b in blocos if b["coluna_rc"]), *(c for b in blocos for c in b["colunas_pesos"])]
-    notas: dict[str, list[float]] = {coluna: [] for b in blocos for coluna in b["colunas_pares"]}
     linhas = []
     for julgador, resposta, incluido in julgadores:
         linha = dict(julgador)
@@ -160,26 +145,11 @@ def _tabela(identificacao: dict[str, str], blocos: list[dict], julgadores, etapa
             if not calculo:
                 continue
             valores, rc, pesos = calculo
-            for coluna, valor in zip(bloco["colunas_pares"], valores, strict=True):
-                linha[coluna] = _num(valor)
-                if incluido:
-                    notas[coluna].append(valor)
+            linha.update(zip(bloco["colunas_pares"], map(_num, valores)))
             if bloco["coluna_rc"]:
                 linha[bloco["coluna_rc"]] = _num(rc)
             linha.update(zip(bloco["colunas_pesos"], map(_pct, pesos)))
         linhas.append(linha)
-    for estatistica in ESTATISTICAS:
-        linhas.append({"Tipo de linha": "Agregação", "Nome": estatistica,
-                       **{c: _num(_estatistica(estatistica, v)) for c, v in notas.items() if v}})
-    aplicado = {"Tipo de linha": "Agregação", "Nome": VALOR_APLICADO}
-    for bloco in blocos:
-        for coluna, (a, b) in zip(bloco["colunas_pares"], bloco["pares"], strict=True):
-            aplicado[coluna] = _num(bloco["central"][a][b]) if bloco["central"] else ""
-        if bloco["coluna_rc"]:
-            aplicado[bloco["coluna_rc"]] = _num(bloco["rc"])
-        if bloco["pesos"]:
-            aplicado.update(zip(bloco["colunas_pesos"], map(_pct, bloco["pesos"])))
-    linhas.append(aplicado)
 
     saida = io.StringIO()
     escritor = csv.writer(saida, delimiter=";", lineterminator="\r\n")
@@ -212,12 +182,10 @@ def csv_pesos_globais(dados: dict, *, respostas_atuais: list[dict], inscricoes: 
         "Tipo de cálculo": "Parcial" if dados["parcial"] else "Final",
         "Medida de tendência central": MEDIDAS.get(medida, medida),
     }
-    blocos = [_bloco("dimensoes", "Dimensões", "Peso da dimensão", dados["dimensoes"], None, "dimensoes",
-                     dados["matriz_dimensoes"], dados["pesos_dimensoes"], float(dados["resultado_dimensoes"]["CR"]))]
+    blocos = [_bloco("dimensoes", "Dimensões", "Peso da dimensão", dados["dimensoes"], None, "dimensoes")]
     for grupo in dados["grupos"]:
         blocos.append(_bloco("criterios", f'Critérios de {grupo["dimensao"]}', "Peso local do critério",
-                             grupo["criterios"], grupo["indices"], "criterios", grupo["matriz"], grupo["pesos"],
-                             float(grupo["resultado"]["CR"]) if len(grupo["criterios"]) > 1 else None))
+                             grupo["criterios"], grupo["indices"], "criterios"))
     incluidos = [(j["codigo"], j["resposta"]) for j in dados["julgadores"]]
     julgadores = _julgadores(incluidos, respostas_atuais, _participantes(dados["ambiente"], inscricoes), _etapas_duas)
     return _tabela(identificacao, blocos, julgadores, julgadores_exogenos.escopos)
@@ -251,9 +219,7 @@ def csv_pareado(analise: dict, ambiente: dict, respostas: list[dict], *, respost
 
     titulo = "Dimensões" if escopo == "dimensoes" else "Critérios"
     rotulo_peso = "Peso da dimensão" if escopo == "dimensoes" else "Peso do critério"
-    pesos = [float(p) for p in analise.get("pesos_consolidados") or []]
-    blocos = [_bloco(escopo, titulo, rotulo_peso, nomes, None, "matriz", analise.get("matriz_consolidada") or [],
-                     pesos, analise.get("razao_consistencia"))]
+    blocos = [_bloco(escopo, titulo, rotulo_peso, nomes, None, "matriz")]
     incluidos = [((_exogeno(r) or {}).get("codigo") or f"J{i + 1}", r) for i, r in enumerate(respostas)]
     julgadores = _julgadores(incluidos, respostas_atuais, _participantes(ambiente, inscricoes), etapas)
     return _tabela(identificacao, blocos, julgadores, lambda _: {escopo})

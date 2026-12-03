@@ -141,7 +141,7 @@ tabelas dinâmicas. Colunas:
   medida de tendência central. Cada exportação consome a numeração RP (parcial)
   ou RF (final) do PDF e é registrada em `ahp.comparacao_colaborativa_relatorio`
   com `formato = 'csv'` (migração `196_formato_relatorios_ahp.sql`);
-- julgador: tipo de linha, código, nome, e-mail, instituição, tipo (intrínseco
+- julgador: código, nome, e-mail, instituição, tipo (intrínseco
   ou exógeno), julgamento de origem, situação da resposta, situação nas etapas de
   dimensões e de critérios e inclusão no cálculo;
 - pares: uma coluna por par, identificada pela matriz (dimensões ou critérios de
@@ -151,14 +151,12 @@ tabelas dinâmicas. Colunas:
 - pesos: uma coluna por elemento de cada matriz, com o peso derivado da matriz
   do julgador.
 
-Todos os julgadores do julgamento ocupam uma linha, independentemente da
-situação da resposta: os incluídos no cálculo, as demais respostas e os
-convidados ou inscritos sem resposta. Fora do cálculo, os índices só são
-preenchidos quando a etapa correspondente está concluída. As últimas linhas,
-com tipo de linha “Agregação”, trazem por par a média aritmética, a média
-geométrica, a mediana, a moda, o mínimo e o máximo dos índices incluídos no
-cálculo e, na linha “Valor aplicado”, o índice da matriz agregada pela medida
-da análise, o RC e os pesos agregados. Critério único na dimensão não gera
+Além do cabeçalho, o arquivo tem exclusivamente uma linha por julgador do
+julgamento, independentemente da situação da resposta: os incluídos no cálculo,
+as demais respostas e os convidados ou inscritos sem resposta. Fora do cálculo,
+os índices só são preenchidos quando a etapa correspondente está concluída. Os
+resultados agregados (índices aplicados, RC e pesos agregados) constam do
+relatório em PDF. Critério único na dimensão não gera
 par; seu peso local é 100%. Análises de etapa única
 (somente critérios ou somente dimensões) seguem a mesma estrutura. Na composição
 manual por grupos, sem respostas associadas ao cálculo, o botão exporta todas as
