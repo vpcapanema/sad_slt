@@ -7,6 +7,7 @@ import pytest
 from osgeo import gdal
 from shapely.geometry import box
 
+from api.nome_arquivo import nome_arquivo
 from api.services import favorabilidade_raster as raster
 from api.services import elegibilidade_processamento as processo, elegibilidade_relatorio as relatorio
 from api.services import agregacao_favorabilidade as agregacao, favorabilidade_exportacao as exportacao
@@ -34,8 +35,9 @@ def executar(fonte, geometrias=None, bases=None):
         {'nome': ['Borda', 'Zero', 'Externa']},
         geometry=geometrias or [box(5, 10, 20, 20), box(0, 0, 20, 10), box(30, 0, 40, 10)], crs=5880))
     recortes = []
-    saida, audit = processo.calcular(entrada, bases or [('rede', 'Rede', fonte.id, fonte)],
-                                   ControleProcessamento(), analise='favorabilidade', intersecoes=recortes)
+    saida, audit = processo.calcular(
+        entrada, bases or [('rede', 'Rede', fonte.id, fonte)],
+        ControleProcessamento(), analise='favorabilidade', intersecoes=recortes)
     audit['entrada'] = {'id': 'entrada', 'nome': 'Demandas'}
     return entrada, saida, audit, recortes
 
@@ -75,8 +77,9 @@ def test_media_ponderada_bordas_nodata_zero_e_saida_persistida(fonte):
     adulterado = frame.copy()
     adulterado.loc[0, base['campo_indice']] = .5
     with pytest.raises(ValueError, match='diverge'):
-        relatorio._painel(adulterado, dados, audit, nomes, relatorio._linhas(adulterado, audit),
-                         somente_atributos=True, analise='favorabilidade')
+        relatorio._painel(
+            adulterado, dados, audit, nomes, relatorio._linhas(adulterado, audit),
+            somente_atributos=True, analise='favorabilidade')
     assert caminho.read_bytes() == original
     from api.services.hierarquizacao_service import _fase2_da_demanda
     registrado = _fase2_da_demanda(linhas[0], {fonte.id: 'Rede'}, {}, {}, agregacao={'medida': 'maximo'})
@@ -168,9 +171,12 @@ def test_relatorio_mapa_e_planilhas_usam_recortes_historicos(fonte, monkeypatch)
     texto = '\n'.join(p.extract_text() for p in PdfReader(BytesIO(relatorio.pdf(modelo))).pages)
     assert 'Média ponderada pela área' in texto and '0,60' in texto
     assert 'Cobertura válida: 50,00%' in texto
-    documentos = dict(exportacao.documentos(modelo, 'Relatorio.pdf', [n for n, _ in arquivos]))
-    assert b'0,6' in documentos['Tabelas/Síntese Raster.csv']
-    livro = load_workbook(BytesIO(documentos['Tabelas/Favorabilidade Territorial.xlsx']))
+    def nome(produto, ext):
+        return nome_arquivo('Teste', produto, ext)
+    documentos = dict(exportacao.documentos(
+        modelo, 'Teste_relatorio.pdf', [n for n, _ in arquivos], nome, 'Teste_metadados.json'))
+    assert b'0,6' in documentos['Tabelas/Teste_sintese_raster.csv']
+    livro = load_workbook(BytesIO(documentos['Tabelas/Teste_favorabilidade_territorial.xlsx']))
     assert livro['Síntese Raster'].cell(2, 8).value == pytest.approx(.6)
     assert livro['Síntese Raster'].cell(3, 10).value == 50
 
@@ -185,8 +191,9 @@ def test_crs_geografico_transformado_sem_reamostrar_valores(tmp_path, monkeypatc
     monkeypatch.setattr(raster.storage, 'resolver', lambda _: caminho)
     demanda = camada(gpd.GeoDataFrame(geometry=[box(-46.9998, -23.0008, -46.9992, -23.0002)], crs=4326))
     metrica = processo.ogr.reproject(demanda, 5880)
-    valores = list(raster.celulas(raster.SuperficieRaster('storage:superficies-indices/geografico.tif'),
-                                metrica, ControleProcessamento()))
+    valores = list(raster.celulas(
+        raster.SuperficieRaster('storage:superficies-indices/geografico.tif'),
+        metrica, ControleProcessamento()))
     resumo = raster.resumir([(c[3], c[4]) for c in valores], processo.ogr.area(metrica.geometrias[0]))
     assert resumo['indice'] == .75
     assert resumo['cobertura_percentual'] == pytest.approx(100)
