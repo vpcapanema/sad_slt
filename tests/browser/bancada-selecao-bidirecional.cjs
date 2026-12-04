@@ -169,11 +169,14 @@ const root=path.resolve(__dirname,'../..');
   await page.waitForFunction(()=>gpAttributeTable.grid.getSelectedData().map(row=>row.__gp_fid).join()==='9007199254740995');
   const downloadPromise=page.waitForEvent('download');
   await page.locator('[data-at-action="csv"]').click();
+  await page.locator('#pfsDownloadActions [data-download="save"]').click();
   const stream=await (await downloadPromise).createReadStream(),chunks=[];
   for await(const chunk of stream)chunks.push(chunk);
   const csv=Buffer.concat(chunks).toString('utf8');
+  assert(csv.startsWith('\uFEFF'),'CSV preserva o BOM para Excel');
   assert.match(csv,/OBJECTID/);
   for(const fid of ['9007199254740993','9007199254740995'])assert(csv.includes(fid),'CSV preserva identificadores sem arredondar');
+  await page.locator('#pfsSuccessOk').click();
   await page.evaluate(async()=>{
    gpCommands.clearSelection();
    gpApp.adicionarCamadaGeoJsonEmMemoria('ids-geojson','IDs GeoJSON',{type:'FeatureCollection',features:['original-A','original-B'].map(id=>({

@@ -124,12 +124,14 @@ const publico = {...ambiente, id: 'publico', nome: 'Consulta pública', modo_par
     assert.match(await page.locator('#ami-email-status-count').textContent(), /^15 selecionados/);
     const download = page.waitForEvent('download');
     await page.locator('#ami-monitor-export').click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
     const arquivo = await download;
     const csv = fs.readFileSync(await arquivo.path(), 'utf8');
     assert.equal(csv.trimEnd().split('\r\n').length, 16);
     assert.match(csv.split('\r\n')[0], /"Nome do colaborador";"E-mail do colaborador";"Instituição";"Data da inscrição";"Status da etapa de colaboração"/);
     assert.match(csv, /inscrito17@example.invalid/);
     assert.doesNotMatch(csv, /inscrito1@example.invalid/);
+    await page.locator('#pfsSuccessOk').click();
 
     await page.locator('#ami-monitor-clear').click();
     await page.locator('#ami-monitor-filter-limpar').click();

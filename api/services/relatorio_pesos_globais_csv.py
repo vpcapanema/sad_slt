@@ -142,8 +142,14 @@ def _calculo_do_julgador(bloco: dict, resposta: dict) -> tuple[list[float], floa
 
 
 def _tabela(identificacao: dict[str, str], blocos: list[dict], julgadores, etapas_do_calculo) -> bytes:
-    colunas = [*COLUNAS_FIXAS, *(c for b in blocos for c in b["colunas_pares"]),
-               *(b["coluna_rc"] for b in blocos if b["coluna_rc"]), *(c for b in blocos for c in b["colunas_pesos"])]
+    # Por etapa: pares das dimensões, métricas das dimensões (RC e pesos), pares dos critérios e
+    # métricas dos critérios.
+    colunas = list(COLUNAS_FIXAS)
+    for etapa in _ETAPA:
+        da_etapa = [b for b in blocos if b["etapa"] == etapa]
+        colunas += [c for b in da_etapa for c in b["colunas_pares"]]
+        colunas += [b["coluna_rc"] for b in da_etapa if b["coluna_rc"]]
+        colunas += [c for b in da_etapa for c in b["colunas_pesos"]]
     linhas = []
     for julgador, resposta, incluido in julgadores:
         linha = dict(julgador)

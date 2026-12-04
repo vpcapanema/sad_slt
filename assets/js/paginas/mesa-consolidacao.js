@@ -87,8 +87,9 @@
       const aspas = v => '"' + String(v ?? '').replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
       const escolhidas = estado.linhas.filter(l => estado.selecionados.has(idLinha(l)));
       const csv = [colunas.map(c => c.titulo)].concat(escolhidas.map(l => colunas.map((c, i) => textoDe(l, i)))).map(l => l.map(aspas).join(';')).join('\r\n');
-      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' })); a.download = SicardNomeArquivo.gerar(S.espaco?.ambiente?.nome, id, 'csv', 'Mesa de Consolidacao'); a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+      const nome = SicardNomeArquivo.gerar(S.espaco?.ambiente?.nome, id, 'csv', 'Mesa de Consolidacao');
+      StatusFeedback.arquivo({blob, nome});
     }
     function linhaHtml(linha) {
       const ident = idLinha(linha), marcada = estado.selecionados.has(ident), classes = [cfg.classeLinha ? cfg.classeLinha(linha) : '', marcada ? 'is-selected' : ''].filter(Boolean).join(' ');

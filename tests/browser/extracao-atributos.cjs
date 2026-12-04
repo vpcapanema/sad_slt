@@ -120,7 +120,7 @@ assert.equal(requests.length,1);assert.equal(requests[0].entradas.length,2);asse
 await p.locator('#ea-results [data-view="attributes"]').click();await p.getByText('1–100 de 101 registros.',{exact:false}).waitFor();assert.equal(await p.locator('#ea-panel-attributes tbody tr').count(),100);await p.locator('#ea-results-content').getByRole('button',{name:'Próxima'}).click();await p.getByText('101–101 de 101 registros.',{exact:false}).waitFor();
 falharTabela=true;await p.locator('#ea-results-content').getByRole('button',{name:'Anterior'}).click();await p.getByText('Tabela temporariamente',{exact:false}).waitFor();falharTabela=false;await p.locator('#ea-results-content').getByRole('button',{name:'Tentar novamente'}).click();await p.getByText('1–100 de 101 registros.',{exact:false}).waitFor();
 assert.equal(await p.locator('#ea-results [data-view="dictionary"]').isVisible(),true);assert.equal(await p.locator('#ea-results [data-view="statistics"]').isVisible(),false);
-const download=p.waitForEvent('download');await p.locator('#ea-export').click();assert.equal((await download).suggestedFilename(),'resultado.zip');
+const download=p.waitForEvent('download');await p.locator('#ea-export').click();await p.locator('#pfsDownloadActions [data-download="save"]').click();assert.equal((await download).suggestedFilename(),'resultado.zip');await p.locator('#pfsSuccessOk').click();
 await p.selectOption('#ea-operation','estatisticas');await p.waitForFunction(()=>!document.querySelector('#ea-run').disabled);
 await confirmarDemandas();
 await p.locator('#ea-run').click();await p.locator('#pfsConfirmOk').click();await p.waitForFunction(()=>!document.querySelector('#ea-export').disabled);
@@ -156,7 +156,9 @@ await p.getByRole('button',{name:'Gerar camada',exact:true}).click();
 await p.locator('#pfsConfirmOk').click();
 await p.locator('#territorial-result:not([hidden])').waitFor();assert.deepEqual(municipalPayload.attributes,['teste']);
 const layerDownload=p.waitForEvent('download');await p.locator('#territorial-download').click();
+await p.locator('#pfsDownloadActions [data-download="save"]').click();
 assert.equal((await layerDownload).suggestedFilename(),'municipios_sp_fgb.zip');
+await p.locator('#pfsSuccessOk').click();
 await p.locator('#territorial-use').click();await p.waitForURL('**/extracao-atributos/**');
 await p.locator('#ea-input-preview-layers').getByText('Municipal gerada',{exact:true}).waitFor().catch(async e=>{console.error(await p.evaluate(()=>({url:location.href,staging:document.querySelector('#ea-input-preview-layers')?.textContent,feedback:document.querySelector('#pfsStatusOverlay.pfs-active')?.textContent})));throw e;});
 assert.equal(await p.locator('#ea-input-select').inputValue(),'entrada');

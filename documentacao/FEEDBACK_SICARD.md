@@ -35,6 +35,16 @@ O modal de resultado aceita:
 - `summary`: lista de `{label, value, icon}`. Sem ela, o resumo é montado a partir de `id`, `nome`, `tamanho`, `protocol` e do tempo decorrido.
 - `subprocesses`: lista de `{name, status: success|warning|skip|error, detail, action_label, action_url}`. No SICARD, `action` (uma função) no lugar de `action_url` executa código e fecha o modal; é assim que aparecem "Ver resultados" e "Ver ranking".
 - `solution` e `details` no modal de erro.
+- `arquivoParaDownload: {blob, nome}` nos desfechos de sucesso ou parcial:
+  oferece o arquivo já gerado sem repetir a operação.
+
+Para arquivos em memória, `StatusFeedback.arquivo({blob, nome})` oferece
+**Baixar**, **Salvar como** quando o navegador suporta o seletor e **Abrir PDF**
+para PDFs. O download é acompanhado pelo navegador; a gravação pelo seletor
+pode não aparecer no histórico de downloads. Fechar o modal descarta a
+referência ao arquivo. Links internos marcados com `data-sicard-download`
+oferecem **Baixar** sem carregar o arquivo antecipadamente em memória;
+nesses casos, o servidor e o navegador determinam o nome e o destino.
 
 Nos resultados, “Ver detalhes” abre o painel inicialmente recolhido (resumo e subprocessos no sucesso/parcial; erro e orientação na mesma caixa no erro). A ação de subprocesso continua acessível dentro do painel. O erro oferece “Baixar relatório de erro” dentro dos detalhes, gerando o mesmo `.txt` com erro, detalhes e dados brutos; o X apenas fecha o modal. A reabertura recolhe novamente os detalhes.
 

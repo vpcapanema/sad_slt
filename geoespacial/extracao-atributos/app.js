@@ -367,7 +367,7 @@ $("#ea-export").addEventListener("click",async()=>{
   busy(true);
   const TAREFA="Gerar o pacote no servidor";
   const processo=window.ProcessFeedback.iniciarCadastro({title:"Baixando pacote de saída",tasks:[TAREFA]});processo.tarefaAtual(TAREFA);
-  try {await chamar("exportar",{resultado_id:state.result.id});processo.concluirTarefa(TAREFA,"Pacote gerado");processo.sucesso({title:"Download iniciado",message:"O pacote de saída (.zip) foi gerado e o download começou."});}
+  try {const arquivoParaDownload=await chamar("exportar",{resultado_id:state.result.id});processo.concluirTarefa(TAREFA,"Pacote gerado");processo.sucesso({title:"Pacote gerado",message:"O pacote de saída (.zip) está pronto para baixar.",arquivoParaDownload});}
   catch(error) {processo.erro({title:"Não foi possível baixar",message:error.message});} finally {busy(false);}
 });
 async function carregarCatalogo(){

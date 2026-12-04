@@ -529,11 +529,13 @@ async function capturar(alvo, nome, opcoes = {}) {
     assert((await contador.innerText()).startsWith('18 selecionados'));
     const downloadAtributos = page.waitForEvent('download');
     await page.locator('#complementacao-atributos-exportar').click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
     const download = await downloadAtributos;
     assert.equal(download.suggestedFilename(), 'atributos-complementacao.csv');
     const chunks = [];
     for await (const chunk of await download.createReadStream()) chunks.push(chunk);
     assert.equal(Buffer.concat(chunks).toString('utf8').split('\r\n').length, 19);
+    await page.locator('#pfsSuccessOk').click();
     await paginador.getByRole('button', {name: 'Última página', exact: true}).click();
     assert.equal(await linhasVisiveis.locator('input[type="checkbox"]:checked').count(), 3);
     await seletorAtributos.uncheck();

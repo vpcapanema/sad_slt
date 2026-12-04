@@ -45,7 +45,7 @@
       <p class="ahp-help-text">A camada preserva os campos cadastrais, premissas, critérios, dimensões e os valores originais e reescalonados. Sair antes de salvar perde a configuração. Alterar critérios exige uma nova superfície, sem reutilização automática dos pesos.</p>
       <div class="sc-actions">
       <button type="button" id="sc-save" class="btn btn-primary">Salvar sem calcular a favorabilidade</button>
-      <a id="sc-layer-download" class="btn btn-secondary" hidden>Baixar camada preparada</a>
+      <a id="sc-layer-download" data-sicard-download class="btn btn-secondary" hidden>Baixar camada preparada</a>
       </div>
     </div>
   </section>
@@ -70,7 +70,7 @@
       <div id="sc-collaborative" hidden>
         <p>Julgamentos AHP são exclusivos da Fase 3. Critérios espaciais desta superfície não participam. Registros anteriores são preservados para consulta.</p>
         <div class="sc-actions">
-        <a id="sc-matrix-download" class="btn btn-secondary">Exportar matriz de comparação</a>
+        <a id="sc-matrix-download" data-sicard-download class="btn btn-secondary">Exportar matriz de comparação</a>
         <button id="sc-judgment-new" class="btn btn-primary" type="button" disabled title="Julgamentos AHP são exclusivos da Fase 3">Novo julgamento colaborativo</button>
         <button id="sc-judgment-refresh" class="btn btn-secondary" type="button">Consultar julgamentos</button>
         </div>
@@ -85,7 +85,7 @@
       <p id="sc-result-info" class="ahp-help-text">O índice ainda não foi calculado.</p>
       <div id="sc-result-map" class="sc-map" hidden></div>
       <div id="sc-result-table" class="fase-table-wrap"></div>
-      <a id="sc-index-download" class="btn btn-secondary" hidden>Baixar camada com índice</a>
+      <a id="sc-index-download" data-sicard-download class="btn btn-secondary" hidden>Baixar camada com índice</a>
     </div>
   </section>
 </div>

@@ -620,6 +620,7 @@
                   href: `${API}/tabelas/demandas/projeto_geometria_historico/${encodeURIComponent(linha.id)}/download`,
                   title: "Baixar arquivo vetorial original",
                   download: "",
+                  "data-sicard-download": "",
                 }, el("i", { class: "fa-solid fa-download", "aria-hidden": "true" }), "Baixar original"),
                 el("span", { class: "admin-cell-binary-size" }, info.texto)
               );

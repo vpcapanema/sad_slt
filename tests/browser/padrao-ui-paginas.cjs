@@ -40,7 +40,7 @@ const assert=require('node:assert/strict');
   }
   if(slug==='processos'){
    await p.locator('#hier-grupo-select-all').check();assert.equal(await p.locator('[data-grupo-select]:checked').count(),2);
-   const dl=p.waitForEvent('download');await p.locator('#hier-grupo-export').click();assert.equal((await dl).suggestedFilename(),'demandas-do-agrupamento.csv');
+   const dl=p.waitForEvent('download');await p.locator('#hier-grupo-export').click();await p.locator('#pfsDownloadActions [data-download="save"]').click();assert.equal((await dl).suggestedFilename(),'demandas-do-agrupamento.csv');await p.locator('#pfsSuccessOk').click();
    await p.locator('#hier-grupo-clear').click();assert.equal(await p.locator('[data-grupo-select]:checked').count(),0);
   }
   await p.screenshot({path:'.tmp/padrao-validado-'+slug+'.png',fullPage:true});

@@ -5,7 +5,7 @@ import {montarMunicipal} from './extracao-atributos/municipal-plugin/municipal-p
 const prefix=location.pathname.includes('/sicard/')?'/sicard':'';
 const select=$('#territorial-category'),host=$('#territorial-builder');
 const scale=$('#territorial-scale'),configurations=new Map();
-let categories=[],unmount,busy=false,downloadUrl,configuration={attributes:[],format:"fgb",territorialidade:'municipios'};
+let categories=[],unmount,busy=false,downloadUrl,download,configuration={attributes:[],format:"fgb",territorialidade:'municipios'};
 function changeCategory(){
   if(busy)return;
   const category=categories.find(c=>c.id===select.value);
@@ -23,6 +23,7 @@ function mount(){
     if(!result?.id||!result?.arquivo)throw new Error('O servidor não informou o arquivo salvo. Consulte o acervo antes de gerar novamente.');
     if(downloadUrl)URL.revokeObjectURL(downloadUrl);
     downloadUrl=URL.createObjectURL(output.blob);
+    download={blob:output.blob,nome:output.filename};
     const params=new URLSearchParams({retomar:'municipal',camada_municipal:result.id,categoria:category.id});
     // O adaptador desenha o cartão e o mapa no painel Resultados.
     return {nome:output.configuration.nome||'Camada territorial',categoria:category.nome,
@@ -55,4 +56,7 @@ select.addEventListener('change',changeCategory);
 $('#territorial-retry').addEventListener('click',load);
 window.addEventListener('beforeunload',event=>{if(busy){event.preventDefault();event.returnValue='';}});
 mount();
+host.addEventListener('click',event=>{
+  if(event.target.closest('#territorial-download')&&download){event.preventDefault();StatusFeedback.arquivo(download);}
+});
 load();

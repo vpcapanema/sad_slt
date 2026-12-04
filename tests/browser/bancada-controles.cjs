@@ -249,7 +249,9 @@ const root=path.resolve(__dirname,'../..');
  assert.equal(await p.evaluate(()=>gpArquivos.sessions.get('arquivo').revisao),'d'.repeat(64));
  const download=p.waitForEvent('download');
  await p.locator('[data-at-action="csv"]').click();
+ await p.locator('#pfsDownloadActions [data-download="save"]').click();
  assert((await download).suggestedFilename().endsWith('.csv'));
+ await p.locator('#pfsSuccessOk').click();
  // Resultado de função/fluxo deve entrar no mapa, mesmo sem estar na sessão anterior.
  await p.evaluate(()=>{gpApp.removeLayerFromMap('pontos',false);return gpApp.syncExecutionResults({resultados:[{camada_id:'pontos'}]});});
  assert(await p.evaluate(()=>Boolean(gpApp.state.map.getSource('pontos'))));

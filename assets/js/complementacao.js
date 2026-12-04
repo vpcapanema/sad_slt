@@ -287,11 +287,9 @@
     const csv = [indices.map(i => tabelaAtributos.tHead.rows[0].cells[i].textContent.trim()),
       ...rows.map(linha => indices.map(i => textoCelula(linha, i)))]
       .map(row => row.map(quote).join(';')).join('\r\n');
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob(['\uFEFF', csv], {type: 'text/csv;charset=utf-8'}));
-    link.download = SicardNomeArquivo.gerar(selecionada?.nome, 'atributos complementacao', 'csv', selecionada?.codigo || selecionada?.id);
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    const blob = new Blob(['\uFEFF', csv], {type: 'text/csv;charset=utf-8'});
+    const nome = SicardNomeArquivo.gerar(selecionada?.nome, 'atributos complementacao', 'csv', selecionada?.codigo || selecionada?.id);
+    StatusFeedback.arquivo({blob, nome});
   });
   tamanhoPagina.addEventListener('change', () => {
     paginaAtributos = 1;

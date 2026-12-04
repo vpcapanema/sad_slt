@@ -2180,9 +2180,10 @@ def test_csv_do_ranking_coletivo_tem_uma_linha_por_julgador_e_uma_coluna_por_par
     dimensoes, custo_prazo = "Dimensões · Par 1: Financeira × Social", "Critérios de Financeira · Par 1: Custo × Prazo"
     texto = resposta.content.decode("utf-8")
     assert texto[1:].split("\r\n", 1)[0].split(";")[len(planilha.COLUNAS_FIXAS):] == [
-        dimensoes, custo_prazo, "RC: Dimensões", "RC: Critérios de Financeira",
-        "Peso da dimensão: Financeira (%)", "Peso da dimensão: Social (%)", "Peso local do critério: Custo (%)",
-        "Peso local do critério: Prazo (%)", "Peso local do critério: Acesso (%)"]
+        dimensoes, "RC: Dimensões", "Peso da dimensão: Financeira (%)", "Peso da dimensão: Social (%)",
+        custo_prazo, "RC: Critérios de Financeira", "Peso local do critério: Custo (%)",
+        "Peso local do critério: Prazo (%)", "Peso local do critério: Acesso (%)"], \
+        "Pares e métricas das dimensões, depois pares e métricas dos critérios"
     assert [_campos(l, "Código do julgador", "Nome", dimensoes, custo_prazo) for l in linhas] == [
         ["J1", "Ana", "3,0000", "3,0000"],
         ["J2", "Bia", "0,3333", "5,0000"],

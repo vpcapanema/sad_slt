@@ -372,6 +372,9 @@
 .pfs-btn--error:hover, .pfs-btn--cancel:hover { box-shadow: 0 4px 12px rgba(192, 57, 43, 0.4); }
 .pfs-btn--secondary { background: var(--pfs-white); color: var(--pfs-gray-700); border: 1px solid var(--pfs-gray-200); }
 .pfs-btn--secondary:hover { background: var(--pfs-gray-100); }
+#pfsDownloadActions[hidden], #pfsDownloadActions [hidden] { display: none; }
+#pfsDownloadActions .pfs-download-buttons { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+#pfsDownloadActions [data-download="status"] { margin: 12px 0 0; text-align: center; }
 
 /* ── Confirmação ── */
 .pfs-confirm-box { width: min(520px, 100%); }

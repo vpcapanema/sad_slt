@@ -18,7 +18,7 @@
 {% endmacro %}
 {% macro figure(name, alt, caption, n) %}
 <figure class="doc-figura"><a href="/assets/images/documentacao/limite-maritimo/{{ name }}.svg" target="_blank" rel="noopener"><img src="/assets/images/documentacao/limite-maritimo/{{ name }}.png" alt="{{ alt }}" loading="lazy" width="1800" height="1350"></a>
-<figcaption><strong>Figura {{ n }}.</strong> {{ caption }} <a href="/assets/images/documentacao/limite-maritimo/{{ name }}.svg" download>Baixar figura vetorial (SVG)</a></figcaption></figure>
+<figcaption><strong>Figura {{ n }}.</strong> {{ caption }} <a href="/assets/images/documentacao/limite-maritimo/{{ name }}.svg" data-sicard-download download>Baixar figura vetorial (SVG)</a></figcaption></figure>
 {% endmacro %}
 {% block conteudo %}
 <main class="conteudo-principal app-main ahp-main fase-execucao-page doc-favorabilidade doc-maritimo">

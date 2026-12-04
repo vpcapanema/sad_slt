@@ -144,12 +144,24 @@ tabelas dinâmicas. Colunas:
 - julgador: código, nome, e-mail, instituição, tipo (intrínseco
   ou exógeno), julgamento de origem, situação da resposta, situação nas etapas de
   dimensões e de critérios e inclusão no cálculo;
-- pares: uma coluna por par, identificada pela matriz (dimensões ou critérios de
-  cada dimensão), pelo número do par e pelos dois elementos, com o índice dado
-  pelo julgador;
-- consistência: uma coluna de RC por matriz com dois ou mais elementos;
-- pesos: uma coluna por elemento de cada matriz, com o peso derivado da matriz
-  do julgador.
+- pares e métricas, agrupados por etapa: primeiro uma coluna por par de dimensões,
+  seguida das métricas das dimensões (RC da matriz e peso de cada dimensão); depois
+  uma coluna por par de critérios de cada dimensão, seguida das métricas dos
+  critérios (RC de cada matriz com dois ou mais critérios e peso local de cada
+  critério). Os pares são identificados pela matriz, pelo número do par e pelos dois
+  elementos, com o índice dado pelo julgador; RC e pesos derivam da matriz do
+  julgador.
+
+Nos relatórios CSV e PDF da análise, a confirmação de geração apresenta as ações
+de download no próprio modal. **Baixar** entrega o arquivo ao navegador, sem
+afirmar que ele foi salvo. Quando disponível, **Salvar como** usa o seletor
+nativo para escolher o destino; o cancelamento preserva o arquivo para nova
+tentativa. No PDF, **Abrir PDF** solicita a abertura em outra aba. Essas ações
+reutilizam o arquivo já gerado, sem emitir outro código de relatório. Em
+navegadores sem o seletor nativo, a escolha de destino depende das configurações
+de download do navegador. No cálculo parcial, o relatório é oferecido no mesmo
+desfecho do cálculo; eventuais ressalvas sobre a atualização da tela permanecem
+visíveis junto às ações do arquivo.
 
 Além do cabeçalho, o arquivo tem exclusivamente uma linha por julgador do
 julgamento, independentemente da situação da resposta: os incluídos no cálculo,
@@ -194,3 +206,19 @@ julgamento: 4,9 s antes das mudanças e cerca de 2,3 s depois, com 9 mil nós na
 página em vez de 49 mil. O restante vem sobretudo do primeiro cálculo de estilo e
 layout da área e do ajuste das 28 tabelas por `table-labels.js` e
 `table-smart-widths.js` (cerca de 0,6 s).
+
+## Cards de métricas e de participação — 03/12/2026
+
+- Nos cards de consistência das matrizes (dimensões e critérios), λmax e IC seguem
+  o status da RC: são outra escala da mesma medida (IC = RC × IA; λmax = n + IC ×
+  (n − 1)). A dica de cada card informa o limite equivalente ao limite da RC. As
+  faixas próprias anteriores (excedente de λmax acima de 0,2 e IC acima de 0,05)
+  marcavam atenção em matrizes com RC dentro do limite. O IA permanece neutro.
+- O ícone de cada card fica antes do rótulo, na linha do título, como nos cards de
+  participação, e acompanha a cor do status do card.
+- Os cards da matriz de dimensões usam o mesmo formato compacto dos cards das
+  matrizes de critérios.
+- Nos cards de participação e no card "Situação" do julgamento, o ícone usa a
+  paleta de status do AHP (`ami-status.js`), a mesma das tabelas: inscritos e
+  convidados em azul, não iniciados e em preenchimento em âmbar, enviadas e
+  consistentes em verde, inconsistentes em vermelho.

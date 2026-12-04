@@ -174,14 +174,18 @@ const rodada = (codigo, pendente, desatualizada) => ({codigo, nome: codigo, dado
     assert.ok(gapAcoesResultados.gap > 20, 'há um respiro visual entre as ações e Resultados');
     assert.equal(await page.locator('#fase3-baixar-relatorio').isEnabled(), true);
     assert.equal(await page.locator('#fase3-baixar-relatorio-acao').isEnabled(), true);
-    const [download] = await Promise.all([
-      page.waitForEvent('download'), page.locator('#fase3-baixar-relatorio').click(),
-    ]);
+    const downloadPromise = page.waitForEvent('download');
+    await page.locator('#fase3-baixar-relatorio').click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
+    const download = await downloadPromise;
     assert.equal(download.suggestedFilename(), 'ATUAL_relatorio_fase_3.pdf');
-    const [downloadAcao] = await Promise.all([
-      page.waitForEvent('download'), page.locator('#fase3-baixar-relatorio-acao').click(),
-    ]);
+    await page.locator('#pfsSuccessOk').click();
+    const downloadAcaoPromise = page.waitForEvent('download');
+    await page.locator('#fase3-baixar-relatorio-acao').click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
+    const downloadAcao = await downloadAcaoPromise;
     assert.equal(downloadAcao.suggestedFilename(), 'ATUAL_relatorio_fase_3.pdf');
+    await page.locator('#pfsSuccessOk').click();
     await page.waitForTimeout(150);
     const demandLayout = await page.locator('table[data-ranking-order]').evaluate(table => {
       const cell = table.tBodies[0].rows[0].cells[2], range = document.createRange();
@@ -295,8 +299,12 @@ const rodada = (codigo, pendente, desatualizada) => ({codigo, nome: codigo, dado
       await ranking.getByRole('combobox', {name: 'Valor do filtro', exact: true}).selectOption({label: 'Demanda 2'});
       assert.deepEqual(await ranking.locator('.ranking-posicao').allTextContents(), ['2']);
       await ranking.getByRole('checkbox', {name: 'Selecionar registro', exact: true}).check();
-      const [csv] = await Promise.all([page.waitForEvent('download'), ranking.getByRole('button', {name: 'Exportar selecionados', exact: true}).click()]);
+      const csvPromise = page.waitForEvent('download');
+      await ranking.getByRole('button', {name: 'Exportar selecionados', exact: true}).click();
+      await page.locator('#pfsDownloadActions [data-download="save"]').click();
+      const csv = await csvPromise;
       assert.equal(csv.suggestedFilename(), 'registros.csv');
+      await page.locator('#pfsSuccessOk').click();
       await ranking.getByRole('button', {name: 'Limpar filtros', exact: true}).click();
       assert.deepEqual(await ranking.locator('.ranking-posicao').allTextContents(), ['1', '2', '3', '—']);
     }

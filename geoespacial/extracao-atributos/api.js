@@ -101,7 +101,6 @@ export const adaptador={
     const nome=SicardNomeArquivo.daResposta(response,SicardNomeArquivo.gerar(resultado_id,'pacote da extracao','zip'));
     let blob;try{blob=await response.blob();}catch(error){rastreio.falhar(error);throw error;}
     log('download.recebido',{job:resultado_id,bytes:blob.size});
-    const url=URL.createObjectURL(blob),link=document.createElement('a');
-    link.href=url;link.download=nome;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+    return {blob,nome};
   },
 };

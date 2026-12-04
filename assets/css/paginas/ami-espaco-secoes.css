@@ -669,15 +669,15 @@
   padding-block-end: 2px;
 }
 
-.ami-page.ami-central-responsiva table [data-ami-status] {
+.ami-page.ami-central-responsiva :is(table, .ami-status-card) [data-ami-status] {
   --ami-status-cor: #475569;
   color: var(--ami-status-cor);
-  font-weight: 700 !important;
 }
-.ami-page.ami-central-responsiva table [data-ami-status="sucesso"] { --ami-status-cor: #166534; }
-.ami-page.ami-central-responsiva table [data-ami-status="pendencia"] { --ami-status-cor: #854d0e; }
-.ami-page.ami-central-responsiva table [data-ami-status="falha"] { --ami-status-cor: #991b1b; }
-.ami-page.ami-central-responsiva table [data-ami-status="espera"] { --ami-status-cor: #1d4ed8; }
+.ami-page.ami-central-responsiva table [data-ami-status] { font-weight: 700 !important; }
+.ami-page.ami-central-responsiva :is(table, .ami-status-card) [data-ami-status="sucesso"] { --ami-status-cor: #166534; }
+.ami-page.ami-central-responsiva :is(table, .ami-status-card) [data-ami-status="pendencia"] { --ami-status-cor: #854d0e; }
+.ami-page.ami-central-responsiva :is(table, .ami-status-card) [data-ami-status="falha"] { --ami-status-cor: #991b1b; }
+.ami-page.ami-central-responsiva :is(table, .ami-status-card) [data-ami-status="espera"] { --ami-status-cor: #1d4ed8; }
 
 /* Botões com texto: padrão solicitado, independente dos botões de ícone. */
 .ami-page.ami-espaco-page .ami-main .btn:not(#ami-new):not(.admin-icon-btn) {

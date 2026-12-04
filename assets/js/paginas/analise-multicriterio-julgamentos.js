@@ -78,8 +78,8 @@
     };
     try {
       const mensagem = await corpo(etapa);
-      if (estado.ressalvas.length) proc.sucesso({_status: "partial", title: titulo + " com ressalvas", message: estado.ressalvas.join(" ")});
-      else proc.sucesso({title: titulo, message: mensagem || "Operação concluída."});
+      if (estado.ressalvas.length) proc.sucesso({...(typeof mensagem === "object" ? mensagem : {}), _status: "partial", title: titulo + " com ressalvas", message: estado.ressalvas.join(" ")});
+      else proc.sucesso(typeof mensagem === "object" ? {title: titulo, ...mensagem} : {title: titulo, message: mensagem || "Operação concluída."});
     } catch (error) {
       if (estado.registrado) proc.sucesso({_status: "partial", title: "Operação registrada; etapa não concluída",
         message: `O servidor confirmou a operação, mas a etapa “${estado.atual}” falhou: ${error.message}. Recarregue antes de tentar novamente.`});
@@ -99,15 +99,6 @@
     }
     return {blob: await resposta.blob(), nome: SicardNomeArquivo.daResposta(resposta, SicardNomeArquivo.gerar(analysisSource?.ambiente?.nome, extensao === "csv" ? "dados analise ahp" : "relatorio pesos globais", extensao))};
   }
-  function entregarArquivo(arquivo) {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(arquivo.blob);
-    link.download = arquivo.nome;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
-  }
   var relatorioEmCurso = false;
   function syncRelatorioButtons() {
     document.querySelectorAll("[data-relatorio-pesos], [data-csv-pesos]").forEach(function (botao) { botao.disabled = relatorioEmCurso || analysisSaving; });
@@ -117,14 +108,11 @@
     relatorioEmCurso = true;
     syncRelatorioButtons();
     try {
-      await processoEmEtapas("Baixar CSV da análise", ["Gerar o CSV no servidor", "Baixar o arquivo"], async function (etapa) {
+      await processoEmEtapas("Baixar CSV da análise", ["Gerar o CSV no servidor"], async function (etapa) {
         etapa.iniciar(0, "Aguardando o CSV do servidor");
         const arquivo = await obterRelatorioPesosGlobais(analiseId, "csv");
         etapa.concluir(0);
-        etapa.iniciar(1, arquivo.nome);
-        entregarArquivo(arquivo);
-        etapa.concluir(1);
-        return "CSV entregue: " + arquivo.nome;
+        return {message: "Arquivo gerado: " + arquivo.nome, arquivoParaDownload: arquivo};
       });
     } finally { relatorioEmCurso = false; syncRelatorioButtons(); }
   }
@@ -133,14 +121,11 @@
     relatorioEmCurso = true;
     syncRelatorioButtons();
     try {
-      await processoEmEtapas("Baixar relatório dos pesos globais", ["Gerar o relatório no servidor", "Baixar o arquivo"], async function (etapa) {
+      await processoEmEtapas("Baixar relatório dos pesos globais", ["Gerar o relatório no servidor"], async function (etapa) {
         etapa.iniciar(0, "Aguardando o PDF do servidor");
         const arquivo = await obterRelatorioPesosGlobais(analiseId);
         etapa.concluir(0);
-        etapa.iniciar(1, arquivo.nome);
-        entregarArquivo(arquivo);
-        etapa.concluir(1);
-        return "Relatório entregue: " + arquivo.nome;
+        return {message: "Arquivo gerado: " + arquivo.nome, arquivoParaDownload: arquivo};
       });
     } finally { relatorioEmCurso = false; syncRelatorioButtons(); }
   }
@@ -148,7 +133,7 @@
   async function calcularPesosGlobais(config) {
     const url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(config.ambienteId);
     const tarefas = ["Validar os dados informados", "Calcular e gravar os pesos globais", "Atualizar a tela"];
-    if (config.parcial) tarefas.push("Gerar o relatório no servidor", "Baixar o arquivo do relatório");
+    if (config.parcial) tarefas.push("Gerar o relatório no servidor");
     let salvo = null;
     analysisSaving = true;
     syncAnalysisMode();
@@ -168,17 +153,16 @@
           renderAnalysisWorkspace(await api(url + "/espaco-analitico"), analysisScope);
           etapa.concluir(2);
         } catch (erro) { etapa.ressalva("Os pesos foram gravados, mas a tela não foi atualizada: " + erro.message + ". Recarregue a página."); }
+        let arquivoParaDownload;
         if (config.parcial) {
           try {
             etapa.iniciar(3, "Aguardando o PDF do servidor");
-            const arquivo = await obterRelatorioPesosGlobais(item.id);
+            arquivoParaDownload = await obterRelatorioPesosGlobais(item.id);
             etapa.concluir(3);
-            etapa.iniciar(4, arquivo.nome);
-            entregarArquivo(arquivo);
-            etapa.concluir(4);
           } catch (erro) { etapa.ressalva("Os pesos foram gravados, mas o relatório PDF não foi gerado: " + erro.message + ". Use “Baixar relatório (PDF)” nos pesos gravados."); }
         }
-        return config.parcial ? "Pesos globais parciais gravados e relatório PDF entregue." : "Pesos globais calculados e gravados.";
+        return {message: config.parcial ? "Pesos globais parciais gravados e relatório PDF gerado." : "Pesos globais calculados e gravados.",
+          arquivoParaDownload};
       });
     } finally { analysisSaving = false; syncAnalysisMode(); }
     return salvo;
@@ -1278,25 +1262,24 @@
     var superficie = Boolean(data.ambiente.superficie_id);
     if (superficie) limite = Math.min(limite, 0.1);
     var aprovado = superficie ? resultado.rc <= limite : resultado.rc < limite, n = foco.matriz.length;
-    var excedente = resultado.lambdaMax - n;
+    // λmax e IC são outra escala da mesma medida (IC = RC × IA; λmax = n + IC × (n − 1)): seguem a RC,
+    // com o limite equivalente ao da RC informado na nota.
+    var situacaoRc = aprovado ? "ok" : "nok", limiteIc = limite * resultado.ri, seloRc = aprovado ? "dentro do limite" : "acima do limite";
     var cartas = [
       {
-        rotulo: "Autovalor principal", sigla: "λmax", valor: fmtNumber(resultado.lambdaMax), situacao: excedente <= 0.2 ? "ok" : excedente <= 0.5 ? "atencao" : "nok",
-        selo: excedente <= 0.2 ? "pr\u00f3ximo do ideal" : excedente <= 0.5 ? "acima do ideal" : "bem acima do ideal",
-        nota: "ideal para " + n + " crit\u00e9rios: " + fmtNumber(n) + " \u00b7 excedente " + fmtNumber(excedente)
+        rotulo: "Autovalor principal", sigla: "λmax", valor: fmtNumber(resultado.lambdaMax), situacao: situacaoRc, selo: seloRc,
+        nota: "ideal para " + n + " crit\u00e9rios: " + fmtNumber(n) + " \u00b7 limite equivalente ao da RC: " + fmtNumber(n + limiteIc * Math.max(0, n - 1))
       },
       {
-        rotulo: "Índice de consistência", sigla: "IC", valor: fmtNumber(resultado.ic), situacao: resultado.ic <= 0.05 ? "ok" : resultado.ic <= 0.1 ? "atencao" : "nok",
-        selo: resultado.ic <= 0.05 ? "pr\u00f3ximo de zero" : resultado.ic <= 0.1 ? "moderado" : "alto",
-        nota: "ideal: 0"
+        rotulo: "Índice de consistência", sigla: "IC", valor: fmtNumber(resultado.ic), situacao: situacaoRc, selo: seloRc,
+        nota: "ideal: 0 \u00b7 limite equivalente ao da RC: " + fmtNumber(limiteIc)
       },
       {
         rotulo: "Índice aleatório", sigla: "IA", valor: fmtNumber(resultado.ri), situacao: "neutro", selo: "refer\u00eancia",
         nota: "r\u00e9gua fixa para " + n + " crit\u00e9rios"
       },
       {
-        rotulo: "Razão de consistência", sigla: "RC", valor: fmtNumber(resultado.rc), situacao: aprovado ? "ok" : "nok",
-        selo: aprovado ? "dentro do limite" : "acima do limite",
+        rotulo: "Razão de consistência", sigla: "RC", valor: fmtNumber(resultado.rc), situacao: situacaoRc, selo: seloRc,
         nota: "limite adotado: " + fmtNumber(limite)
       }
     ];
@@ -1304,9 +1287,8 @@
     return '<div class="ami-metric-grid ami-metric-grid--compact" role="group" aria-label="Métricas de consistência da matriz">' + cartas.map(function (carta) {
       var descricao = carta.rotulo + ' (' + carta.sigla + ') · ' + carta.selo + ' · ' + carta.nota;
       return '<div class="ami-metric-card is-' + carta.situacao + '" role="group" aria-label="' + escapeHtml(descricao) + '" title="' + escapeHtml(descricao) + '">' +
-        '<span class="ami-metric-card__label" aria-hidden="true">' + carta.rotulo + ' <span class="ami-metric-card__sigla">(' + carta.sigla + ')</span></span>' +
-        '<div class="ami-metric-card__result"><strong class="ami-metric-card__value">' + carta.valor + '</strong>' +
-        '<i class="fa-solid ' + icones[carta.situacao] + '" aria-hidden="true"></i></div></div>';
+        '<span class="ami-metric-card__label" aria-hidden="true"><i class="fa-solid ' + icones[carta.situacao] + '"></i> ' + carta.rotulo + ' <span class="ami-metric-card__sigla">(' + carta.sigla + ')</span></span>' +
+        '<div class="ami-metric-card__result"><strong class="ami-metric-card__value">' + carta.valor + '</strong></div></div>';
     }).join("") + '</div>';
   }
   function renderWeights(data, foco, calculadas, host, hint, prefixo, opc) {
@@ -1757,12 +1739,12 @@
   function renderAnalysisParticipation(data) {
     var p = data.participacao;
     var cards = [
-      [participacaoPublica(data.ambiente) ? "Inscritos" : "Convidados", p.convidados, "", "fa-users"],
-      ["Não iniciados", p.nao_iniciados, "", "fa-hourglass-start"],
-      ["Em preenchimento", p.em_preenchimento, "", "fa-pen-to-square"],
-      ["Enviadas", p.enviadas, "", "fa-paper-plane"],
-      ["Consistentes", p.consistentes, "", "fa-circle-check"],
-      ["Inconsistentes", p.inconsistentes, "", "fa-circle-exclamation"]
+      [participacaoPublica(data.ambiente) ? "Inscritos" : "Convidados", p.convidados, "", "fa-users", participacaoPublica(data.ambiente) ? "Inscrito" : "Convite enviado"],
+      ["Não iniciados", p.nao_iniciados, "", "fa-hourglass-start", "Não iniciada"],
+      ["Em preenchimento", p.em_preenchimento, "", "fa-pen-to-square", "Em preenchimento"],
+      ["Enviadas", p.enviadas, "", "fa-paper-plane", "Resposta enviada"],
+      ["Consistentes", p.consistentes, "", "fa-circle-check", "Consistente"],
+      ["Inconsistentes", p.inconsistentes, "", "fa-circle-exclamation", "Inconsistente"]
     ];
     $("ami-analysis-participation").innerHTML = $("ami-analysis-summary") ? cards.map(statusCardHtml).join("") : cards.map(function (card) {
       return '<div class="ahp-metric-card"><div class="ahp-metric-card__label">' + card[0] + '</div><div class="ahp-metric-card__value">' + card[1] + '</div></div>';
@@ -2301,8 +2283,10 @@
   function showCreateSection() { if (environmentSaving || surfaceLoading) return; environmentId = null; activeSurfaceId = null; $("ami-create-form").reset(); setEnvironmentMode("create"); if (matrixPicker) matrixPicker.reset(); draftEmails = []; criteriaMatrix = null; criteriaMatrixFileBase64 = null; criteriaMatrixFileName = null; renderDraftEmails(); matrixSummary(""); $("ami-hierarchy-summary").textContent = ""; $("ami-create-status").className = "ami-empty"; $("ami-email-draft-card").classList.add("is-hidden"); $("ami-public-link-card").classList.add("is-hidden"); applySurfaceContext(); syncParticipationForm(); $("ami-create-section").classList.remove("is-hidden"); $("ami-deadline").focus(); $("ami-create-section").querySelector(".ami-environment-title").scrollIntoView({ behavior: "smooth", block: "start" }); }
   function hideCreateSection() { $("ami-create-section").classList.add("is-hidden"); $("ami-create-feedback").textContent = ""; setEnvironmentMode("create"); }
   function dateInputValue(value) { if (!value) return ""; var date = new Date(value), parts = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date).reduce(function (result, part) { result[part.type] = part.value; return result; }, {}); return parts.year + "-" + parts.month + "-" + parts.day; }
+  // item: [rótulo, valor, ajuda, ícone, rótulo de status]. Com status, o ícone usa a cor da paleta de status do AHP.
   function statusCardHtml(item) {
-    return '<article class="ami-status-card"><span><i class="fas ' + item[3] + '" aria-hidden="true"></i> ' + item[0] + '</span><strong>' + escapeHtml(item[1]) + '</strong>' + (item[2] ? '<small>' + item[2] + '</small>' : '') + '</article>';
+    var tom = item[4] && window.SicardAhpStatus ? SicardAhpStatus.atributo(item[4]) : "";
+    return '<article class="ami-status-card"><span><i class="fas ' + item[3] + '"' + tom + ' aria-hidden="true"></i> ' + item[0] + '</span><strong>' + escapeHtml(item[1]) + '</strong>' + (item[2] ? '<small>' + item[2] + '</small>' : '') + '</article>';
   }
   function viewSelectedEnvironment() {
     var judgment = julgamentos.find(function (j) { return j.id === environmentId; }) || selectedRecord(); if (!judgment || modo !== "espaco") return;
@@ -2325,7 +2309,7 @@
     renderDraftEmails(); setEnvironmentMode("view");
     $("ami-create-status").className = "ami-status-cards";
     $("ami-create-status").innerHTML = [
-      ["Situação", statusLabel(judgment.status), "Estado atual do julgamento", "fa-circle-info"],
+      ["Situação", statusLabel(judgment.status), "Estado atual do julgamento", "fa-circle-info", statusLabel(judgment.status)],
       ["Data limite", deadlineLabel(judgment.valido_ate), "Prazo para envio das respostas", "fa-calendar-days"],
       ["Participação", String(judgment.total_respostas || 0) + " de " + String(totalParticipantes(judgment)), participacaoPublica(judgment) ? "Respostas recebidas / inscritos" : "Respostas recebidas / colaboradores convidados", "fa-users"]
     ].map(statusCardHtml).join("");

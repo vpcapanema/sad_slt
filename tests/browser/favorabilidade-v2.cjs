@@ -648,6 +648,7 @@ const assert = require('node:assert/strict');
     assert.equal(execucoes.length,calculosAntesRevisao,'Revisar nomes não repete interseções');
     const downloadPromise = page.waitForEvent('download');
     await page.locator('#ev-resultados-download').click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
     const download = await downloadPromise;
     assert.equal(download.suggestedFilename(),'Workshop_PLI-SP_2050_relatorio_e_camadas.zip');
     await download.delete();

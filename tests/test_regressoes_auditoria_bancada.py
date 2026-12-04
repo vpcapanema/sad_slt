@@ -1,7 +1,9 @@
 """Regressões da auditoria com arquivos reais e nenhum acesso a serviços oficiais."""
 import asyncio
 import sqlite3
+import subprocess
 from contextlib import closing
+from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pytest
@@ -11,6 +13,15 @@ from shapely.geometry import Point, LineString, MultiPoint, box
 from api.services.camada_arquivo import resolver_camada
 from api.services.geoespacial_service import GeoespacialService
 from api.services.importar_camadas_service import validate_raster, validate_vector
+
+
+def test_exportacao_csv_tabela_atributos_no_navegador():
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        ["node", str(root / "tests" / "browser" / "bancada-selecao-bidirecional.cjs")],
+        cwd=root, capture_output=True, text=True, check=False, timeout=180,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 @pytest.fixture(autouse=True)

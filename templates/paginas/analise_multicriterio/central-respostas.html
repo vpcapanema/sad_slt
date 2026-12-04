@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/assets/css/ahp-collab-rounds.css?v=20261126-cursor">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio.css?v=20261203-lotes-pares">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio-tabela.css?v=20261202-colunas-codigo">
-  <link rel="stylesheet" href="/assets/css/central-respostas-layout.css?v=20261203-analises-globais">
+  <link rel="stylesheet" href="/assets/css/central-respostas-layout.css?v=20261203-icones-status">
   <link rel="stylesheet" href="/assets/css/analise-multicriterio-modal.css?v=20260819-modal5">
   <link rel="stylesheet" href="/assets/css/mad-filter-standard.css?v=20260820-1">
   <link rel="stylesheet" href="/assets/css/page-title-standard.css?v=20260820-3">
@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="/assets/css/paginas/ami-report-tables.css?v=20261020-paginacao">
   {% if modo_pagina in ['espaco', 'julgamentos'] %}
   <link rel="stylesheet" href="/assets/css/admin-table-controls.css?v=20261015-botoes-quadrados">
-  <link rel="stylesheet" href="/assets/css/paginas/ami-espaco-secoes.css?v=20261202-comparacao-exogena">
+  <link rel="stylesheet" href="/assets/css/paginas/ami-espaco-secoes.css?v=20261203-icones-status">
   {% endif %}
   {% if modo_pagina == 'julgamentos' %}<link rel="stylesheet" href="/assets/css/paginas/sicard-standard-pages.css?v=20261126-padrao-status">{% endif %}
   {% if modo_pagina == 'julgamentos' %}<link rel="stylesheet" href="/assets/css/paginas/central-respostas-padrao.css?v=20261202-versao2">{% endif %}
@@ -239,19 +239,19 @@
 </main>
 {% endblock %}
 {% block scripts_pagina %}
-  {% if modo_pagina == 'julgamentos' %}<script src="/assets/js/sicard-standard-layout.js?v=20261027-1"></script>{% endif %}
+  {% if modo_pagina == 'julgamentos' %}<script src="/assets/js/sicard-standard-layout.js?v=20261203-download"></script>{% endif %}
   <script src="/assets/js/table-standard.js?v=20261201-resumo-padrao"></script>
-  <script src="/assets/js/analysis-table-controls.js?v=20261203-csv-globais"></script>
+  <script src="/assets/js/analysis-table-controls.js?v=20261203-download"></script>
   <script src="/assets/js/admin-auth.js"></script>
   <script src="/assets/vendor/xlsx/xlsx-0.18.5.min.js"></script>
   <script src="/assets/js/paginas/ami-status.js?v=20261126-padrao-status"></script>
   <script src="/assets/js/paginas/analise-multicriterio-tabela.js?v=20261201-rodape-centralizado"></script>
   <script src="/assets/js/api-erro.js?v=20261027"></script>
-  <script src="/assets/js/paginas/ami-email.js?v=20261126-email-prazo"></script>
+  <script src="/assets/js/paginas/ami-email.js?v=20261203-download"></script>
   {% if modo_pagina == 'espaco' %}<script src="/assets/js/paginas/ami-divulgacao.js?v=20261126-associacao-dimensoes"></script>{% endif %}
   <script src="/assets/js/matriz-criterios-arquivo.js?v=20261009"></script>
   <script src="/assets/js/matrizes-criterios.js?v=20261126-contextos-ahp"></script>
   <script src="/assets/js/saaty-selector-color.js?v=20261103-1"></script>
-  <script src="/assets/js/paginas/analise-multicriterio-julgamentos.js?v=20261203-marcador-graficos"></script>
+  <script src="/assets/js/paginas/analise-multicriterio-julgamentos.js?v=20261203-download"></script>
   {% if layout_v2 %}<script src="/assets/js/paginas/ami-navegacao-etapas.js?v=20261202-v2-2"></script>{% endif %}
 {% endblock %}

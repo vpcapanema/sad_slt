@@ -386,15 +386,10 @@
               if (window.SicardApiErro) throw await window.SicardApiErro.deResposta(resposta, { method: "GET", url });
               throw new Error(`Não foi possível gerar o relatório da Fase 3 (HTTP ${resposta.status}).`);
             }
-            const arquivo = URL.createObjectURL(await resposta.blob());
-            const link = document.createElement("a");
-            link.href = arquivo;
-            link.download = SicardNomeArquivo.daResposta(resposta,
+            const blob = await resposta.blob();
+            const nome = SicardNomeArquivo.daResposta(resposta,
               SicardNomeArquivo.gerar(selecionada.nome, 'relatorio fase 3', 'pdf', selecionada.codigo));
-            document.body.append(link);
-            link.click();
-            link.remove();
-            setTimeout(() => URL.revokeObjectURL(arquivo), 1000);
+            StatusFeedback.arquivo({blob, nome});
           } catch (falha) {
             erro(falha);
           } finally {

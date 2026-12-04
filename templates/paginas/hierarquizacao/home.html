@@ -189,7 +189,7 @@
         <p class="hier-instrucao"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Selecione uma única matriz cadastrada ou cadastre um novo arquivo. A hierarquização será associada à matriz pelo seu identificador, permitindo reutilizar a mesma matriz nos julgamentos.</span></p>
         <div id="hier-matrix-picker">{% include "componentes/_seletor_matriz_criterios.html" %}</div>
         <div class="hier-matriz-controles">
-          <a href="/public/documentacao/matrizes/Modelo_Matriz_Criterios_Premissas_SLT.xlsx" download="Modelo_Matriz_Criterios_Premissas_SLT.xlsx" class="btn btn-secondary btn-sm"><i class="fas fa-file-excel" aria-hidden="true"></i> Baixar modelo XLSX</a>
+          <a href="/public/documentacao/matrizes/Modelo_Matriz_Criterios_Premissas_SLT.xlsx" data-sicard-download download="Modelo_Matriz_Criterios_Premissas_SLT.xlsx" class="btn btn-secondary btn-sm"><i class="fas fa-file-excel" aria-hidden="true"></i> Baixar modelo XLSX</a>
         </div>
         <p id="hier-criteria-matrix-formats" class="hier-field-help">Formatos aceitos: JSON, CSV ou XLSX.</p>
         <div id="hier-criteria-matrix-summary" class="ahp-info-note hidden" role="status"></div>
@@ -239,7 +239,7 @@
 {% endblock %}
 
 {% block scripts_pagina %}
-  <script src="/assets/js/sicard-standard-layout.js?v=20261027-1"></script>
+  <script src="/assets/js/sicard-standard-layout.js?v=20261203-download"></script>
   <script src="/assets/js/table-standard.js?v=20261015-fontes-ordem"></script>
   <script src="/assets/js/admin-auth.js"></script>
   <script src="/assets/js/api-erro.js?v=20261027"></script>
@@ -254,7 +254,7 @@
   <script src="/restrict/hierarquizacao/js/demandas-grupo.js?v=20261004-1"></script>
   <script src="/assets/vendor/xlsx/xlsx-0.18.5.min.js"></script>
   <script src="/assets/js/matriz-criterios-arquivo.js?v=20261009"></script>
-  <script src="/assets/js/analysis-table-controls.js?v=20261027-formulario-unificado"></script>
+  <script src="/assets/js/analysis-table-controls.js?v=20261203-download"></script>
   <script src="/assets/js/matrizes-criterios.js?v=20261124-matriz-integral"></script>
   <script src="/restrict/hierarquizacao/js/processos.js?v=20261124-selecao-paginada"></script>
   <script src="/assets/js/paginas/hierarquizacao-home-inline-1.js"></script>

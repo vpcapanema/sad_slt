@@ -70,7 +70,7 @@
         const nomeTabela = table.dataset.produtoExportacao || (hasLabel ? label.textContent
           : table.getAttribute('aria-label') || titulo || table.caption?.textContent || body.id);
         const nome = SicardNomeArquivo.gerar(table.dataset.registroExportacao, nomeTabela || 'registros selecionados', 'csv', document.title);
-        const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8'}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+        StatusFeedback.arquivo({blob: new Blob(['\uFEFF',csv], {type:'text/csv;charset=utf-8'}), nome});
       };
       controls.children[0].onclick=()=>state.exportCsv(selected());
       state.draw = () => {

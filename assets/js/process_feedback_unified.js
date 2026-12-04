@@ -162,6 +162,14 @@
         <div class="pfs-result-icon"><i class="fas fa-check" aria-hidden="true"></i></div>
         <h2 class="pfs-result-title" data-pfs="success-title">Operação Concluída!</h2>
         <p class="pfs-result-message" data-pfs="success-message">Seus dados foram processados com sucesso.</p>
+        <div id="pfsDownloadActions" hidden>
+          <div class="pfs-download-buttons">
+            <button type="button" class="pfs-btn pfs-btn--secondary" data-download="open">Abrir PDF</button>
+            <button type="button" class="pfs-btn pfs-btn--secondary" data-download="save-as">Salvar como</button>
+            <button type="button" class="pfs-btn pfs-btn--primary" data-download="save">Baixar</button>
+          </div>
+          <p class="pfs-result-message" data-download="status" role="status" aria-live="polite"></p>
+        </div>
         <div class="pfs-detail-panel" id="pfsSuccessDetails" hidden>
           <div class="pfs-file-summary" id="pfsSuccessSummary"></div>
           <div class="pfs-subprocess-list" id="pfsSuccessSubprocesses"></div>
@@ -975,6 +983,7 @@
 
         _show(box, data) {
             this._bind(); this._hideAll();
+            if (box === this.errorBox) this._clearDownload();
             this._onClose = typeof data?.onClose === 'function' ? data.onClose : null;
             box.querySelectorAll('.pfs-detail-panel').forEach(panel => { panel.hidden = true; });
             box.querySelectorAll('.pfs-details-toggle').forEach(toggle => {
@@ -998,6 +1007,7 @@
         mostrarSucesso(data) {
             data = data || {};
             this._bind();
+            this._configureDownload(data.arquivoParaDownload, this.successBox);
             this._setHeader('success', this.successBox, data, 'Ação Executada');
             pfsText('success-title', data.title || 'Operação Concluída!', this.successBox);
             pfsParagrafos('success-message', data.message || data.msg || 'Seus dados foram processados com sucesso.', this.successBox);
@@ -1006,10 +1016,78 @@
             this._show(this.successBox, data);
         }
 
+        _clearDownload() {
+            this._downloadVersion = (this._downloadVersion || 0) + 1;
+            const actions = q('#pfsDownloadActions', this.overlay);
+            if (!actions) return;
+            actions.hidden = true;
+            actions.querySelectorAll('button').forEach(button => { button.onclick = null; });
+        }
+
+        _configureDownload(download, box) {
+            this._clearDownload();
+            if (!download) return;
+            const porLink = typeof download.url === 'string';
+            if ((!porLink && !(download.blob instanceof Blob)) || !download.nome) throw new Error('Arquivo de download inválido.');
+            if (porLink && new URL(download.url, location.href).origin !== location.origin) throw new Error('Endereço de download inválido.');
+            const actions = q('#pfsDownloadActions', this.overlay);
+            box.querySelector('.pfs-detail-panel').before(actions);
+            const status = q('[data-download="status"]', actions);
+            const baixar = q('[data-download="save"]', actions);
+            const salvar = q('[data-download="save-as"]', actions);
+            const abrir = q('[data-download="open"]', actions);
+            const version = this._downloadVersion;
+            actions.hidden = false;
+            salvar.disabled = baixar.disabled = false;
+            status.textContent = !porLink && typeof window.showSaveFilePicker === 'function' ?
+                'Escolha como receber o arquivo.' : 'Use Baixar; o navegador decide onde salvar.';
+            baixar.onclick = () => {
+                try {
+                    const url = porLink ? download.url : URL.createObjectURL(download.blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    if (!porLink) link.download = download.nome;
+                    else if (download.atributoDownload != null) link.setAttribute('download', download.atributoDownload);
+                    document.body.appendChild(link); link.click(); link.remove();
+                    if (!porLink) setTimeout(() => URL.revokeObjectURL(url), 30000);
+                    status.textContent = 'Download iniciado. Acompanhe no navegador.';
+                } catch (erro) { status.textContent = 'Não foi possível iniciar o download: ' + erro.message; }
+            };
+            salvar.hidden = porLink || typeof window.showSaveFilePicker !== 'function';
+            salvar.onclick = async () => {
+                salvar.disabled = baixar.disabled = true;
+                try {
+                    const handle = await window.showSaveFilePicker({ suggestedName: download.nome });
+                    const stream = await handle.createWritable();
+                    try { await stream.write(download.blob); await stream.close(); }
+                    catch (erro) {
+                        try { await stream.abort(); } catch (falha) { console.warn('Não foi possível cancelar a gravação:', falha); }
+                        throw erro;
+                    }
+                    if (version === this._downloadVersion) status.textContent = 'Arquivo salvo como ' + handle.name + '.';
+                } catch (erro) {
+                    if (version === this._downloadVersion) status.textContent = erro.name === 'AbortError' ?
+                        'Salvamento cancelado. Escolha outra opção.' : 'Não foi possível salvar o arquivo: ' + erro.message;
+                } finally { if (version === this._downloadVersion) salvar.disabled = baixar.disabled = false; }
+            };
+            abrir.hidden = porLink || !/\.pdf$/i.test(download.nome);
+            abrir.onclick = () => {
+                try {
+                    const url = URL.createObjectURL(download.blob);
+                    const link = document.createElement('a');
+                    link.href = url; link.target = '_blank'; link.rel = 'noopener';
+                    document.body.appendChild(link); link.click(); link.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 300000);
+                    status.textContent = 'A abertura do PDF foi solicitada ao navegador.';
+                } catch (erro) { status.textContent = 'Não foi possível abrir o PDF: ' + erro.message; }
+            };
+        }
+
         /* ── Parcial ── */
         mostrarParcial(data) {
             data = data || {};
             this._bind();
+            this._configureDownload(data.arquivoParaDownload, this.partialBox);
             this._setHeader('partial', this.partialBox, data, 'Ação Executada');
             pfsText('partial-title', data.title || 'Operação concluída parcialmente', this.partialBox);
             pfsParagrafos('partial-message', data.message || data.msg || 'Existem ressalvas.', this.partialBox);
@@ -1064,6 +1142,7 @@
         /* ── Fechar ── */
         fechar() {
             if (this.overlay) { this.overlay.classList.remove('pfs-active'); this._hideAll(); }
+            this._clearDownload();
             if (this._aberto) { devolverFoco(this._aberto); this._aberto = null; }
             const aoFechar = this._onClose; this._onClose = null;
             if (aoFechar) aoFechar();
@@ -1787,6 +1866,14 @@
        ============================================================ */
     class StatusFeedback {
         sucesso(data) { _statusSystem.mostrarSucesso(data); }
+        arquivo(arquivo) {
+            _statusSystem.mostrarSucesso({title: 'Arquivo gerado', message: 'Arquivo gerado: ' + arquivo.nome,
+                arquivoParaDownload: arquivo});
+        }
+        link(link) {
+            _statusSystem.mostrarSucesso({title: 'Download', message: 'O arquivo será entregue diretamente pelo navegador.',
+                arquivoParaDownload: link});
+        }
         parcial(data) { _statusSystem.mostrarParcial(data); }
         erro(data) { _statusSystem.mostrarErro(data); }
         fechar() { _statusSystem.fechar(); }
@@ -1801,6 +1888,13 @@
     window.ProcessFeedback = _pfWrapper;
     window.ProcessFeedbackV2 = _pfWrapper;
     window.StatusFeedback = _sfWrapper;
+    document.addEventListener('click', event => {
+        const link = event.target.closest?.('a[data-sicard-download]');
+        if (!link || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        _sfWrapper.link({url: link.href, nome: link.textContent.trim() || link.getAttribute('aria-label') || 'Arquivo',
+            atributoDownload: link.getAttribute('download')});
+    });
     window.ProcessFeedbackSystem = ProcessFeedbackSystem;
     window.StatusFeedbackSystem = StatusFeedbackSystem;
     window.ConfirmFeedbackSystem = ConfirmFeedbackSystem;

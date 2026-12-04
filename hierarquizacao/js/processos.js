@@ -610,11 +610,8 @@
     matrizDownloadBtn.onclick = () => {
       if (!matrizAtual) return;
       const blob = new Blob([JSON.stringify(matrizAtual.matriz, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = SicardNomeArquivo.gerar(matrizAtual.nome, 'matriz de criterios e premissas', 'json', matrizAtual.codigo);
-      a.click();
-      URL.revokeObjectURL(a.href);
+      const nome = SicardNomeArquivo.gerar(matrizAtual.nome, 'matriz de criterios e premissas', 'json', matrizAtual.codigo);
+      StatusFeedback.arquivo({blob, nome});
     };
   }
   const bindLote = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };

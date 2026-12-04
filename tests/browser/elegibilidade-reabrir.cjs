@@ -324,7 +324,9 @@ const assert = require('node:assert/strict');
     assert(await page.locator('#ev-resultados-base').isEnabled());
     while (!pacoteLiberar) await new Promise(resolve => setTimeout(resolve,20));
     pacoteLiberar(); pacotePendente = false;
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
     await download;
+    await page.locator('#pfsSuccessOk').click();
     for (const tipo of ['plano','programa']) {
       tipoCadastro = tipo;
       await page.reload();
@@ -464,7 +466,9 @@ const assert = require('node:assert/strict');
     }
     const fullDownload = page.waitForEvent('download');
     await page.locator('#ev-resultados-download').click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
     await fullDownload;
+    await page.locator('#pfsSuccessOk').click();
     assert.deepEqual(Object.keys(calls.at(-1).payload).sort(), ['execucoes', 'nomes', 'revisados'],
       'Relatório não recebe o filtro visual');
     await barra.getByRole('button', {name: 'Mostrar linhas e colunas vazias'}).click();

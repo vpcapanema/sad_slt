@@ -36,6 +36,26 @@ def test_root_hub_and_auth(client):
     assert positions==sorted(positions)
 
 
+def test_explorador_download_no_navegador(tmp_path, client):
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    response = client.get("/restrict/geoespacial/explorador-camadas/")
+    assert response.status_code == 200
+    html = tmp_path / "explorador.html"
+    html.write_text(response.text, encoding="utf-8")
+    result = subprocess.run(
+        ["node", str(root / "tests" / "browser" / "explorador-camadas.cjs")],
+        cwd=root, env={**os.environ, "SICARD_TEST_PYTHON": sys.executable,
+                       "SICARD_TEST_SCREENSHOT_DIR": str(tmp_path), "SICARD_TEST_HTML": str(html),
+                       "SICARD_DOWNLOAD_FOCUSED": "1"},
+        capture_output=True, text=True, check=False, timeout=180,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_demand_virtual_catalog_without_geometry(client,monkeypatch):
     monkeypatch.setattr(explorer.demandas,'listar_arquivos',lambda tipo:[dict(id='cadastro:projeto:PRJ-1',codigo='PRJ-1',nome='Meu projeto',srid=4674,tipo=tipo,geometria_tipo='ST_Polygon',status='em_analise')])
     result=client.get('/api/geoespacial/explorador/navegar',params={'fonte':'demandas','caminho':'projeto'}).json()

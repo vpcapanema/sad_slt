@@ -123,10 +123,7 @@
   function exportar(rows, headings, filename) {
     const quote = value => '"' + String(value).replace(/^[=+@-]/, "'$&").replace(/"/g, '""') + '"';
     const csv = [headings, ...rows].map(row => row.map(quote).join(";")).join("\r\n");
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob(["\uFEFF", csv], {type: "text/csv;charset=utf-8"}));
-    link.download = filename; link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    StatusFeedback.arquivo({blob: new Blob(["\uFEFF", csv], {type: "text/csv;charset=utf-8"}), nome: filename});
   }
   function renderHistorico() {
     if (!historyContext) return;

@@ -265,10 +265,12 @@ const inscricaoDireta = {nome: 'Inscrição Direta', email: 'direto@example.org'
     const filtroColunas = painel.locator('.ami-divulgacao-lista .admin-filter-bar select').first();
     assert.deepEqual((await filtroColunas.locator('option').allTextContents()).slice(1), cabecalhos);
     await ana.getByRole('checkbox').check();
-    const [exportacao] = await Promise.all([
-      page.waitForEvent('download'), painel.getByRole('button', {name: 'Exportar selecionados', exact: true}).click(),
-    ]);
+    const exportacaoPromise = page.waitForEvent('download');
+    await painel.getByRole('button', {name: 'Exportar selecionados', exact: true}).click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
+    const exportacao = await exportacaoPromise;
     assert.match(fs.readFileSync(await exportacao.path(), 'utf8'), /^\uFEFF?"Nome do colaborador";"E-mail do colaborador";"Instituição"/);
+    await page.locator('#pfsSuccessOk').click();
     await ana.getByRole('checkbox').uncheck();
     assert.equal(await ana.locator('td').nth(5).textContent(), '—');
     const modal = page.locator('#ami-divulgacao-modal');

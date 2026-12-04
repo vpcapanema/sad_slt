@@ -48,13 +48,28 @@ const {chromium} = require('playwright');
           {...analise, id: 'an2', nome: 'Outra análise homologada', codigo: 'AN2', status: 'homologada'}], recortes: [],
           participacao: {convidados: 1, nao_iniciados: 0, em_preenchimento: 0, enviadas: 1, consistentes: 1, inconsistentes: 0},
           estatisticas: {por_par: []}};
-        const csvRequests = [];
+        const csvRequests = [], pdfRequests = [], packageRequests = [], streamRequests = [];
         await page.route('**/*', route => {
           const url = new URL(route.request().url()), pathname = url.pathname;
+          if (pathname === '/api/arquivo-grande') {
+            streamRequests.push(pathname);
+            return route.fulfill({body: 'arquivo de teste', headers: {'content-type': 'application/octet-stream',
+              'content-disposition': 'attachment; filename="nome_servidor.zip"'}});
+          }
+          if (pathname === '/api/geoespacial/teste/pacote' || pathname === '/api/geoespacial/extracao-atributos/execucoes/job1/pacote') {
+            packageRequests.push({pathname, method: route.request().method()});
+            return route.fulfill({body: 'arquivo ZIP de teste', headers: {'content-type': 'application/zip',
+              'content-disposition': 'attachment; filename="Pacote_teste.zip"'}});
+          }
           if (pathname.endsWith('/analises/an1/relatorio.csv')) {
             csvRequests.push(pathname);
             return route.fulfill({body: '\ufeffcsv do servidor', headers: {'content-type': 'text/csv; charset=utf-8',
               'content-disposition': 'attachment; filename="Julgamento_CSV_dados_analise_ahp.csv"'}});
+          }
+          if (pathname.endsWith('/analises/an1/relatorio.pdf')) {
+            pdfRequests.push(pathname);
+            return route.fulfill({body: '%PDF-1.4 teste', headers: {'content-type': 'application/pdf',
+              'content-disposition': 'attachment; filename="Julgamento_CSV_relatorio.pdf"'}});
           }
           if (pathname.startsWith('/api/')) {
             let json = [];
@@ -119,16 +134,107 @@ const {chromium} = require('playwright');
         await controls.locator('tbody input[type="checkbox"]').check();
         const selectedDownload = page.waitForEvent('download');
         await results.getByRole('button', {name: 'Exportar selecionados', exact: true}).click();
+        await page.locator('#pfsDownloadActions [data-download="save"]').click();
         assert.equal(fs.readFileSync(await (await selectedDownload).path(), 'utf8').split('\r\n').length, 2);
-        const download = page.waitForEvent('download');
+        await page.locator('#pfsSuccessOk').click();
+        if (servidor) await page.evaluate(() => {
+          window.downloadWrites = [];
+          window.showSaveFilePicker = async ({suggestedName}) => {
+            if (window.cancelSave) throw new DOMException('Cancelado', 'AbortError');
+            return {name: suggestedName, createWritable: async () => ({
+              write: async blob => downloadWrites.push(await blob.text()), close: async () => {}, abort: async () => {}
+            })};
+          };
+        });
+        let download = null;
         await results.locator('[data-csv-pesos]').click();
+        if (servidor) {
+          const actions = page.locator('#pfsDownloadActions');
+          await actions.waitFor({state: 'visible'});
+          assert.equal(await actions.locator('[data-download="open"]').isVisible(), false);
+          await page.evaluate(() => { window.cancelSave = true; });
+          await actions.locator('[data-download="save-as"]').click();
+          assert.match(await actions.locator('[data-download="status"]').innerText(), /cancelado/i);
+          await page.evaluate(() => { window.showSaveFilePicker = async () => { throw new Error('Sem permissão'); }; });
+          await actions.locator('[data-download="save-as"]').click();
+          assert.match(await actions.locator('[data-download="status"]').innerText(), /Sem permissão/);
+          await page.evaluate(() => { window.writeAborted = false; window.showSaveFilePicker = async () => ({
+            name: 'falha.csv', createWritable: async () => ({
+              write: async () => { throw new Error('Disco indisponível'); }, close: async () => {},
+              abort: async () => { window.writeAborted = true; }
+            })
+          }); });
+          await actions.locator('[data-download="save-as"]').click();
+          assert.match(await actions.locator('[data-download="status"]').innerText(), /Disco indisponível/);
+          assert.equal(await page.evaluate(() => window.writeAborted), true);
+          await page.evaluate(() => { window.showSaveFilePicker = async ({suggestedName}) => ({
+            name: suggestedName, createWritable: async () => ({
+              write: async blob => downloadWrites.push(await blob.text()), close: async () => {}, abort: async () => {}
+            })
+          }); });
+          await page.evaluate(() => { window.cancelSave = false; });
+          await actions.locator('[data-download="save-as"]').click();
+          await page.waitForFunction(() => window.downloadWrites.length === 1);
+          assert.match(await page.evaluate(() => downloadWrites[0]), /csv do servidor/);
+          assert.match(await actions.locator('[data-download="status"]').innerText(), /Arquivo salvo/);
+          assert.equal(csvRequests.length, 1, 'Salvar como não emite outro relatório');
+          if (modo === 'todos') {
+            for (const width of [1440, 390]) {
+              await page.setViewportSize({width, height: 900});
+              const geometry = await actions.evaluate(el => {
+                const modal = el.closest('.pfs-box'), rect = modal.getBoundingClientRect();
+                return {left: rect.left, right: rect.right, width: innerWidth, scroll: modal.scrollWidth, client: modal.clientWidth};
+              });
+              assert.ok(geometry.left >= 0 && geometry.right <= geometry.width + 1);
+              assert.ok(geometry.scroll <= geometry.client + 1);
+              if (process.env.SICARD_TEST_SCREENSHOT_DIR)
+                await page.screenshot({path: path.join(process.env.SICARD_TEST_SCREENSHOT_DIR, `download-${layoutV2 ? 'v2' : 'v1'}-${width}.png`)});
+            }
+            await page.setViewportSize({width: 1440, height: 900});
+          }
+        }
+        download = page.waitForEvent('download');
+        await page.locator('#pfsDownloadActions [data-download="save"]').click();
         const csvDownload = await download;
         const csv = fs.readFileSync(await csvDownload.path(), 'utf8');
         if (servidor) {
           assert.deepEqual(csvRequests, ['/api/ahp/comparacao-colaborativa/analises/an1/relatorio.csv']);
           assert.equal(csvDownload.suggestedFilename(), 'Julgamento_CSV_dados_analise_ahp.csv');
           assert.match(csv, /csv do servidor/);
+          assert.match(await page.locator('#pfsDownloadActions [data-download="status"]').innerText(), /Download iniciado/);
           await page.locator('#pfsStatusOverlay .pfs-box.pfs-active .pfs-close').click();
+          await page.evaluate(() => { window.showSaveFilePicker = undefined; });
+          await results.locator('[data-csv-pesos]').click();
+          await page.locator('#pfsDownloadActions').waitFor({state: 'visible'});
+          assert.equal(await page.locator('#pfsDownloadActions [data-download="save-as"]').isVisible(), false);
+          assert.match(await page.locator('#pfsDownloadActions [data-download="status"]').innerText(), /navegador decide/);
+          await page.locator('#pfsStatusOverlay .pfs-box.pfs-active .pfs-close').click();
+          await report.click();
+          await page.locator('#pfsDownloadActions').waitFor({state: 'visible'});
+          assert.equal(await page.locator('#pfsDownloadActions [data-download="open"]').isVisible(), true);
+          const popup = page.waitForEvent('popup');
+          await page.locator('#pfsDownloadActions [data-download="open"]').click();
+          const viewer = await popup;
+          assert.match(viewer.url(), /^blob:/);
+          await viewer.close();
+          assert.equal(pdfRequests.length, 1, 'Abrir não emite outro relatório');
+          await page.locator('#pfsStatusOverlay .pfs-box.pfs-active .pfs-close').click();
+          if (modo === 'todos') {
+            await page.evaluate(() => {
+              const proc = ProcessFeedback.iniciarCadastro({title: 'Cálculo parcial', tasks: ['Gerar relatório']});
+              proc.sucesso({_status: 'partial', message: 'A tela não foi atualizada.',
+                arquivoParaDownload: {blob: new Blob(['%PDF-1.4 teste'], {type: 'application/pdf'}), nome: 'parcial.pdf'}});
+            });
+            assert.match(await page.locator('#pfsPartialBox').innerText(), /A tela não foi atualizada/);
+            assert.equal(await page.locator('#pfsPartialBox #pfsDownloadActions').isVisible(), true);
+            const parcial = page.waitForEvent('download');
+            await page.locator('#pfsDownloadActions [data-download="save"]').click();
+            assert.equal((await parcial).suggestedFilename(), 'parcial.pdf');
+            await page.locator('#pfsPartialClose').click();
+            await page.evaluate(() => StatusFeedback.sucesso({message: 'Sem arquivo'}));
+            assert.equal(await page.locator('#pfsDownloadActions').isHidden(), true);
+            await page.locator('#pfsSuccessOk').click();
+          }
         } else {
           assert.deepEqual(csvRequests, []);
           assert.match(csvDownload.suggestedFilename(), /^Julgamento_CSV_.*\.csv$/);
@@ -137,6 +243,7 @@ const {chromium} = require('playwright');
           assert.match(csv, /"'=Critério; ""A"""/);
           assert.doesNotMatch(csv.split('\r\n')[0], /Selecionar/);
           assert.match(csv, /5,8824%/);
+          await page.locator('#pfsSuccessOk').click();
         }
         for (const width of [1440, 390]) {
           await page.setViewportSize({width, height: 900});
@@ -149,6 +256,58 @@ const {chromium} = require('playwright');
           if (modo === 'dimensoes' && process.env.SICARD_TEST_SCREENSHOT_DIR) {
             await page.locator('#ami-global-results-section').screenshot({path: path.join(process.env.SICARD_TEST_SCREENSHOT_DIR, `pesos-${layoutV2 ? 'v2' : 'v1'}-${width}.png`)});
           }
+        }
+        if (!layoutV2 && modo === 'todos') {
+          await page.evaluate(async () => {
+            const {exportarPacoteAnalise} = await import('/hierarquizacao/js/exportar-pacote-analise.js');
+            await exportarPacoteAnalise('/teste', {id: 1}, mensagem => { window.packageMessage = mensagem; });
+          });
+          assert.match(await page.evaluate(() => window.packageMessage), /prontos para baixar/);
+          const pacote = page.waitForEvent('download');
+          await page.locator('#pfsDownloadActions [data-download="save"]').click();
+          assert.equal((await pacote).suggestedFilename(), 'Pacote_teste.zip');
+          assert.deepEqual(packageRequests, [{pathname: '/api/geoespacial/teste/pacote', method: 'POST'}]);
+          await page.locator('#pfsSuccessOk').click();
+          const exportado = await page.evaluate(async () => {
+            const {adaptador} = await import('/geoespacial/extracao-atributos/api.js');
+            const arquivo = await adaptador.exportar({resultado_id: 'job1'});
+            return {nome: arquivo.nome, conteudo: await arquivo.blob.text()};
+          });
+          assert.deepEqual(exportado, {nome: 'Pacote_teste.zip', conteudo: 'arquivo ZIP de teste'});
+          assert.deepEqual(packageRequests[1], {pathname: '/api/geoespacial/extracao-atributos/execucoes/job1/pacote', method: 'GET'});
+          await page.evaluate(() => {
+            const dialog = document.createElement('dialog');
+            dialog.id = 'teste-dialogo-nativo';
+            dialog.innerHTML = '<button type="button">Exportar</button>';
+            document.body.append(dialog);
+            dialog.querySelector('button').onclick = () => StatusFeedback.arquivo({
+              blob: new Blob(['dados'], {type: 'text/csv'}), nome: 'teste.csv'
+            });
+            dialog.showModal();
+          });
+          await page.locator('#teste-dialogo-nativo > button').click();
+          assert.equal(await page.locator('#teste-dialogo-nativo #pfsDownloadActions').isVisible(), true);
+          const nativo = page.waitForEvent('download');
+          await page.locator('#pfsDownloadActions [data-download="save"]').click();
+          assert.equal((await nativo).suggestedFilename(), 'teste.csv');
+          await page.locator('#pfsSuccessOk').click();
+          await page.evaluate(() => document.querySelector('#teste-dialogo-nativo').close());
+          await page.evaluate(() => {
+            const link = document.createElement('a');
+            link.id = 'teste-stream';
+            link.href = '/api/arquivo-grande';
+            link.dataset.sicardDownload = '';
+            link.textContent = 'Baixar arquivo';
+            document.body.append(link);
+          });
+          await page.locator('#teste-stream').click();
+          assert.deepEqual(streamRequests, [], 'O arquivo remoto não é baixado antes da escolha');
+          assert.equal(await page.locator('#pfsDownloadActions [data-download="save-as"]').isVisible(), false);
+          const stream = page.waitForEvent('download');
+          await page.locator('#pfsDownloadActions [data-download="save"]').click();
+          assert.equal((await stream).suggestedFilename(), 'nome_servidor.zip');
+          assert.deepEqual(streamRequests, ['/api/arquivo-grande']);
+          await page.locator('#pfsSuccessOk').click();
         }
         assert.deepEqual(errors, [], modo);
         await page.close();

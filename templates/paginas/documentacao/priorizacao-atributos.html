@@ -27,7 +27,7 @@
 {% macro figura(nome,numero,alt,legenda) %}
 <figure class="priorizacao-figura">
   <a href="/assets/images/documentacao/priorizacao-atributos/{{ nome }}.svg" target="_blank" rel="noopener"><img src="/assets/images/documentacao/priorizacao-atributos/{{ nome }}.png" alt="{{ alt }}" loading="lazy" width="1800" height="800"></a>
-  <figcaption><strong>Figura {{ numero }}.</strong> {{ legenda }} <a href="/assets/images/documentacao/priorizacao-atributos/{{ nome }}.svg" download>Baixar figura vetorial (SVG)</a></figcaption>
+  <figcaption><strong>Figura {{ numero }}.</strong> {{ legenda }} <a href="/assets/images/documentacao/priorizacao-atributos/{{ nome }}.svg" data-sicard-download download>Baixar figura vetorial (SVG)</a></figcaption>
 </figure>
 {% endmacro %}
 {% macro numero(valor,casas=3) %}{{ ('%.*f'|format(casas,valor))|replace('.',',') }}{% endmacro %}
@@ -192,7 +192,7 @@
 {% endblock %}
 {% block scripts_pagina %}
 <script src="/assets/js/table-standard.js" defer></script>
-<script src="/assets/js/analysis-table-controls.js" defer></script>
+<script src="/assets/js/analysis-table-controls.js?v=20261203-download" defer></script>
 <script src="/assets/js/paginas/glossario.js?v=20261116-tabela" defer></script>
 <script src="/assets/js/documentacao-tabelas.js" defer></script>
 {% endblock %}

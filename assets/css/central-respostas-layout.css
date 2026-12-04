@@ -36,12 +36,12 @@
 }
 .ami-page #ami-analysis-metric-help[open] dl { margin-top: 6px; }
 .ami-page #ami-analysis-metric-help :is(dt, dd) { font-size: .725rem; }
-.ami-page #ami-analysis-matrix .ami-metric-grid--compact {
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-grid--compact {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   margin-bottom: 4px;
 }
-.ami-page #ami-analysis-matrix .ami-metric-grid--compact .ami-metric-card {
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-grid--compact .ami-metric-card {
   display: flex;
   flex-direction: column;
   container-type: inline-size;
@@ -53,34 +53,34 @@
   font-size: .6875rem;
   line-height: 1.25;
 }
-.ami-page #ami-analysis-matrix .ami-metric-grid--compact .ami-metric-card::before { display: none; }
-.ami-page #ami-analysis-matrix .ami-metric-grid--compact .ami-metric-card .ami-metric-card__label {
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-grid--compact .ami-metric-card::before { display: none; }
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-grid--compact .ami-metric-card .ami-metric-card__label {
   font: 700 .6875rem/1.2 Roboto, Arial, sans-serif;
   text-align: center;
   text-transform: none;
 }
-.ami-page #ami-analysis-matrix .ami-metric-card__result {
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-card__result {
   display: flex;
   align-items: center;
   gap: 4px;
   margin-top: auto;
 }
-.ami-page #ami-analysis-matrix .ami-metric-grid--compact .ami-metric-card .ami-metric-card__value {
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-grid--compact .ami-metric-card .ami-metric-card__value {
   margin: 0;
   font: 800 .875rem/1.15 Roboto, Arial, sans-serif;
 }
-.ami-page #ami-analysis-matrix .ami-metric-card__result i { color: var(--pli-muted); }
-.ami-page #ami-analysis-matrix .is-ok .ami-metric-card__result i { color: #166b3a; }
-.ami-page #ami-analysis-matrix .is-atencao .ami-metric-card__result i { color: #8a6500; }
-.ami-page #ami-analysis-matrix .is-nok .ami-metric-card__result i { color: #8e1e18; }
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-card__label i { color: var(--pli-muted); }
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .is-ok .ami-metric-card__label i { color: #166b3a; }
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .is-atencao .ami-metric-card__label i { color: #8a6500; }
+.ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .is-nok .ami-metric-card__label i { color: #8e1e18; }
 @media (max-width: 640px) {
-  .ami-page #ami-analysis-matrix .ami-metric-grid--compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-grid--compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container (max-width: 9rem) {
-  .ami-page #ami-analysis-matrix .ami-metric-card__sigla { display: none; }
+  .ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-card__sigla { display: none; }
 }
 @container (min-width: 7rem) {
-  .ami-page #ami-analysis-matrix .ami-metric-card__label { white-space: nowrap; }
+  .ami-page :is(#ami-analysis-matrix, #ami-dim-matrix) .ami-metric-card__label { white-space: nowrap; }
 }
 
 .ami-page .ami-analysis-split > .matriz-table-wrap {

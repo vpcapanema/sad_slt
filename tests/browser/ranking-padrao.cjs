@@ -146,10 +146,12 @@ function rodada(codigo, tipo, quantidade = 3) {
     for (const grupo of gruposColunas) await modal.getByRole('button', {name: `Mostrar/ocultar ${grupo.nome}`, exact: true}).click();
     assert.deepEqual(await resumoTable.locator('thead th:not([hidden])').allTextContents(), ['', 'Posição final', 'Demanda', 'Índice geral de hierarquização']);
     await modal.getByRole('checkbox', {name: 'Selecionar registro', exact: true}).first().check();
-    const [exportacaoResumo] = await Promise.all([
-      page.waitForEvent('download'), modal.getByRole('button', {name: 'Exportar selecionados', exact: true}).click(),
-    ]);
+    const exportacaoResumoPromise = page.waitForEvent('download');
+    await modal.getByRole('button', {name: 'Exportar selecionados', exact: true}).click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
+    const exportacaoResumo = await exportacaoResumoPromise;
     assert.match(fs.readFileSync(await exportacaoResumo.path(), 'utf8'), /Pesos da síntese/, 'ocultar não elimina dados da exportação');
+    await page.locator('#pfsSuccessOk').click();
     await page.keyboard.press('Escape');
     assert.equal(await nome.evaluate(el => el === document.activeElement), true);
     await nome.click();
@@ -262,8 +264,12 @@ function rodada(codigo, tipo, quantidade = 3) {
     await page.keyboard.press('Space');
     assert.ok(Math.abs((await page.evaluate(() => window.enquadramentos.at(-1))).oeste - (-47.8)) < 1e-8, 'linha filtrada mantém vínculo');
     await ranking.getByRole('checkbox', {name: 'Selecionar registro', exact: true}).check();
-    const [download] = await Promise.all([page.waitForEvent('download'), ranking.getByRole('button', {name: 'Exportar selecionados', exact: true}).click()]);
+    const downloadPromise = page.waitForEvent('download');
+    await ranking.getByRole('button', {name: 'Exportar selecionados', exact: true}).click();
+    await page.locator('#pfsDownloadActions [data-download="save"]').click();
+    const download = await downloadPromise;
     assert.equal(download.suggestedFilename(), 'registros.csv');
+    await page.locator('#pfsSuccessOk').click();
     await ranking.getByRole('button', {name: 'Limpar filtros', exact: true}).click();
     await page.evaluate(() => { window.abertos = []; window.open = (...args) => window.abertos.push(args); });
     await host.getByRole('button', {name: 'Visualizar no painel restrito', exact: true}).click();

@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');const fs=require('node:fs'),http=require('node:http'),path=require('node:path'),assert=require('node:assert/strict');const {execFileSync}=require('node:child_process');
 (async()=>{
- const html=execFileSync('.venv\\Scripts\\python.exe',['-X','utf8','-c',"from fastapi.testclient import TestClient;from api.server import app;r=TestClient(app).get('/restrict/geoespacial/explorador-camadas/');assert r.status_code==200;print(r.text)"],{encoding:'utf8'});
+ const html=process.env.SICARD_TEST_HTML ? fs.readFileSync(process.env.SICARD_TEST_HTML,'utf8') : execFileSync(process.env.SICARD_TEST_PYTHON || '.venv\\Scripts\\python.exe',['-X','utf8','-c',"from fastapi.testclient import TestClient;from api.server import app;r=TestClient(app).get('/restrict/geoespacial/explorador-camadas/');assert r.status_code==200;print(r.text)"],{encoding:'utf8'});
  const folder=(nome,fonte,caminho)=>({nome,fonte,caminho,pasta:true});
  const file={nome:'Camada teste',nome_arquivo:'teste.gpkg',id:'storage:base-geoespacial/pasta/teste.gpkg::rios',fonte:'storage',pasta:false,arquivo:'base-geoespacial/pasta/teste.gpkg',extensao:'GPKG',tamanho_bytes:2048,modificado_em:1728390000,geometria_tipo:'LineString',camada:'rios'};
  const many=Array.from({length:37},(_,i)=>({...file,id:`storage:camada-${i}.gpkg`,nome:`Camada ${String(i+1).padStart(2,'0')} com nome longo para testar rolagem horizontal`,nome_arquivo:`camada-${i}.gpkg`,extensao:i<20?'GPKG':'GEOJSON',geometria_tipo:i===36?null:'LineString',mapeavel:i!==36}));
@@ -46,12 +46,28 @@ const {chromium}=require('playwright');const fs=require('node:fs'),http=require(
   assert.equal(await page.locator('[data-view=icons]').isDisabled(),true);assert.equal(await page.locator('th').nth(1).textContent(),'Ações');assert.match(await page.locator('tbody').textContent(),/GPKG/);assert.match(await page.locator('tbody').textContent(),/2 KB/);
   const mapHref=await page.getByRole('link',{name:'Visualizar Camada teste no mapa'}).getAttribute('href');assert.equal(new URL(mapHref,'http://localhost').searchParams.get('camada'),file.id);
   const download=await page.getByRole('link',{name:'Baixar Camada teste em ZIP'}).getAttribute('href');assert.equal(new URL(download,'http://localhost').searchParams.get('id'),file.id);
+  if(process.env.SICARD_DOWNLOAD_FOCUSED){
+   await page.getByRole('link',{name:'Baixar Camada teste em ZIP'}).click();
+   assert.equal(requests.filter(request=>request.startsWith('/api/geoespacial/explorador/download')).length,0);
+   for(const width of [1440,390]){
+    await page.setViewportSize({width,height:900});
+    const box=page.locator('#pfsSuccessBox');
+    assert.equal(await box.isVisible(),true);
+    const bounds=await box.evaluate(el=>({left:el.getBoundingClientRect().left,right:el.getBoundingClientRect().right,width:innerWidth,scroll:el.scrollWidth,client:el.clientWidth}));
+    assert(bounds.left>=0&&bounds.right<=bounds.width+1&&bounds.scroll<=bounds.client+1);
+    if(process.env.SICARD_TEST_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SICARD_TEST_SCREENSHOT_DIR,`explorador-download-${width}.png`)});
+   }
+   const pending=page.waitForEvent('download');await page.locator('#pfsDownloadActions [data-download="save"]').click();
+   assert.equal(new URL((await pending).url()).searchParams.get('id'),file.id);
+   assert.equal(requests.filter(request=>request.startsWith('/api/geoespacial/explorador/download')).length,1);
+   await page.locator('#pfsSuccessOk').click();assert.deepEqual(errors,[]);return;
+  }
   await page.getByRole('button',{name:'Detalhes de Camada teste'}).click();await page.waitForSelector('#explorer-details pre');assert.match(await page.locator('#explorer-details-body').textContent(),/EPSG:4674/);assert.equal(await page.evaluate(()=>window.bad),undefined);
   await page.getByRole('button',{name:'Fechar',exact:true}).click();await page.locator('#explorer-search').fill('ausente');assert.match(await page.locator('#explorer-content').textContent(),/Nenhum item/);await page.locator('#explorer-search').fill('');
-  await page.screenshot({path:'tmp/explorador-camadas-desktop.png',fullPage:true});
+  if(process.env.SICARD_TEST_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SICARD_TEST_SCREENSHOT_DIR,'explorador-camadas-desktop.png'),fullPage:true});
   await page.getByRole('button',{name:'Pasta acima',exact:true}).click();await page.waitForSelector('.geo-explorer-icons');
   await page.getByRole('button',{name:'Lista',exact:true}).click();await page.waitForSelector('.geo-explorer-list');
-  await page.setViewportSize({width:390,height:900});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=390),true);await page.screenshot({path:'tmp/explorador-camadas-mobile.png',fullPage:true});assert.deepEqual(errors,[]);
+  await page.setViewportSize({width:390,height:900});if(process.env.SICARD_TEST_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SICARD_TEST_SCREENSHOT_DIR,'explorador-camadas-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=390),true);assert.deepEqual(errors,[]);
   await page.setViewportSize({width:1400,height:1000});
   await page.goto(`http://127.0.0.1:${server.address().port}/restrict/geoespacial/explorador-camadas/?fonte=storage&caminho=base-geoespacial/paginada`);
   await page.waitForSelector('tbody input');
@@ -72,9 +88,11 @@ const {chromium}=require('playwright');const fs=require('node:fs'),http=require(
   await page.getByRole('button',{name:'Detalhes do selecionado',exact:true}).click();await page.waitForSelector('#explorer-details pre');await page.getByRole('button',{name:'Fechar',exact:true}).click();
   const pendingDownload=page.waitForEvent('download');
   await page.getByRole('button',{name:'Baixar selecionado em ZIP',exact:true}).click();
+  await page.locator('#pfsDownloadActions [data-download="save"]').click();
   const downloaded=await pendingDownload;
   assert.equal(new URL(downloaded.url()).searchParams.get('id'),many[0].id);
   await downloaded.delete();
+  await page.locator('#pfsSuccessOk').click();
   await page.route('**/restrict/geoespacial/visualizador-camadas/**',r=>r.fulfill({contentType:'text/html',body:'<h1>Visualizador</h1>'}));
   await page.getByRole('button',{name:'Visualizar selecionado no mapa',exact:true}).click();
   await page.waitForURL('**/visualizador-camadas/**');
