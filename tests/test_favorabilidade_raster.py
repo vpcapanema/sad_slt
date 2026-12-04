@@ -30,7 +30,8 @@ def fonte(tmp_path, monkeypatch):
 
 
 def executar(fonte, geometrias=None, bases=None):
-    entrada = camada(gpd.GeoDataFrame({'nome': ['Borda', 'Zero', 'Externa']},
+    entrada = camada(gpd.GeoDataFrame(
+        {'nome': ['Borda', 'Zero', 'Externa']},
         geometry=geometrias or [box(5, 10, 20, 20), box(0, 0, 20, 10), box(30, 0, 40, 10)], crs=5880))
     recortes = []
     saida, audit = processo.calcular(entrada, bases or [('rede', 'Rede', fonte.id, fonte)],
@@ -130,10 +131,8 @@ def test_aneis_internos_preservam_area_e_pesos(fonte):
     assert raster.resumir([(c[3], c[4]) for c in celulas], demanda.area)['indice'] == pytest.approx(.575)
 
 
-def test_relatorio_mapa_e_planilhas_usam_recortes_historicos(fonte, monkeypatch):
+def _preparar_relatorio_raster_historico(fonte, monkeypatch):
     from hashlib import sha256
-    from openpyxl import load_workbook
-    from pypdf import PdfReader
     fonte, caminho = fonte
     from tests.relatorio_cartografia_helpers import preparar_fontes
     preparar_fontes(monkeypatch)
@@ -150,6 +149,13 @@ def test_relatorio_mapa_e_planilhas_usam_recortes_historicos(fonte, monkeypatch)
                  'sha256': sha256(dados).hexdigest(), 'favorabilidade': audit, 'total_entradas': 1}
     monkeypatch.setattr(relatorio, '_selecionar', lambda *args, **kwargs: [resultado])
     monkeypatch.setattr(relatorio.storage_remoto, 'baixar', lambda _: dados)
+    return fonte, resultado
+
+
+def test_relatorio_mapa_e_planilhas_usam_recortes_historicos(fonte, monkeypatch):
+    from openpyxl import load_workbook
+    from pypdf import PdfReader
+    fonte, resultado = _preparar_relatorio_raster_historico(fonte, monkeypatch)
     nomes = {f['id']: f['nome'] for f in relatorio._fontes([resultado], analise='favorabilidade')}
     assert fonte.id in nomes
     modelo, arquivos = relatorio.montar(['job'], nomes, 'autor', True, analise='favorabilidade')

@@ -1466,9 +1466,13 @@ nos scripts Windows/VM; o script do Codespace aceita somente `main`.
 Confira o SHA final e `/api/health/ready`, além da página alterada. Falha
 após o push significa que GitHub e produção podem estar em versões diferentes;
 não anuncie deploy concluído sem verificar a VM.
-Na tarefa de deploy do VS Code, a leitura de `docker logs` é apenas diagnóstica:
-se o driver não permitir consultá-los, um aviso é emitido e as verificações
-obrigatórias do contêiner e de `/api/health/ready` continuam normalmente.
+Os logs da aplicação ficam na VM pelo driver Docker `json-file`, com rotação de
+até cinco arquivos de 10 MB. Mensagens antigas são substituídas e as descartadas
+antes da ativação não podem ser recuperadas. Consulte-as com
+`docker logs --tail 60 sicard_app`; o acesso aos logs deve ser restrito, pois
+podem conter informações de uso. Na tarefa de deploy, essa consulta é
+diagnóstica: uma falha gera aviso, sem substituir as verificações obrigatórias
+do contêiner e de `/api/health/ready`.
 
 O build usa `--pull` e dependências com faixas de versão. Registre falhas de
 build/integração; não substitua dados ou aplique migrations automaticamente

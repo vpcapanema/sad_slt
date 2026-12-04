@@ -56,6 +56,11 @@ do filtro ativo. A seleção permanece ao navegar ou ordenar a tabela.
 - Botões de controle: dimensões da referência (**2.115 rem**, aproximadamente
   **33.84 px**), fundo neutro, ícone colorido e borda em tom mais escuro da
   mesma cor. Cores distintas por ação, conforme os seletores da referência.
+- Limpar seleção usa o ícone de vassoura (`fa-broom`) e não remove registros.
+  Na lista de análises dos pesos globais da Central de respostas, Excluir
+  selecionados usa X vermelho, confirma os nomes e códigos e envia os IDs ao
+  endpoint de exclusão de análises. Respostas de origem são preservadas;
+  análises homologadas não podem ser excluídas.
 - Botões do paginador sem bordas.
 - Coluna de seletores com largura fixa de **2.75 rem (44 px)**, incluindo
   cabeçalho e células; checkbox centralizado.

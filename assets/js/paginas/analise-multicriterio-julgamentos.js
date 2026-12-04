@@ -1986,45 +1986,49 @@
       '<div class="ami-chart-card">' + weightsDonut(nomes, pesos, "", tituloGrafico, somenteDimensoes ? "DM" : "CT") + '</div></div>';
     addTableLabel(tabela, tituloTabela);
     SLTAnalysisTable(tabela, analysisSource && analysisSource.ambiente);
-    adicionarControlesPesosGlobais(tabela, item);
     agruparColunasPares(tabela, ocultosPesosGlobais, grupos);
     espelharRotuloDaTabela(tabela.parentElement, grafico.querySelector(".ami-chart-label"));
     ligarSelecaoCruzada(grade, "criterio");
   }
-  // Vassoura no "Limpar seleção" e "Excluir selecionados" (exclui o cálculo exibido; respostas dos colaboradores são preservadas).
-  function adicionarControlesPesosGlobais(tabela, item) {
+  function adicionarControlesPesosGlobais(tabela, itens) {
     var estado = tabela.analysisControls, acoes = tabela.closest(".ami-report-table").querySelector(".admin-actions");
-    acoes.querySelector('[aria-label="Limpar seleção"] i').classList.replace("fa-xmark", "fa-broom");
+    var selecionadas = function () {
+      var ids = new Set(estado.rows.filter(function (linha) {
+        return linha.querySelector("td:first-child input:checked");
+      }).map(function (linha) { return linha.dataset.analiseGlobal; }));
+      return itens.filter(function (item) { return ids.has(String(item.id)); });
+    };
     var excluir = document.createElement("button");
     excluir.type = "button";
     excluir.className = "admin-icon-btn delete";
     excluir.setAttribute("aria-label", "Excluir selecionados");
     excluir.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
-    acoes.append(excluir);
+    acoes.prepend(excluir);
     var desenhar = estado.draw;
     estado.draw = function () {
       desenhar();
-      var marcadas = estado.rows.some(function (linha) { return linha.querySelector("td:first-child input:checked"); });
-      var homologada = item.status === "homologada";
-      excluir.disabled = !marcadas || analysisMode !== "edit" || analysisSaving || homologada;
+      var marcadas = selecionadas();
+      var homologada = marcadas.some(function (item) { return item.status === "homologada"; });
+      excluir.disabled = !marcadas.length || analysisMode !== "edit" || analysisSaving || homologada;
       excluir.title = homologada ? "Uma an\u00e1lise homologada n\u00e3o pode ser exclu\u00edda. Homologue outra antes." : "Excluir selecionados";
     };
-    excluir.onclick = function () { excluirAnalisePesosGlobais(item); };
+    excluir.onclick = function () { excluirAnalisesPesosGlobais(selecionadas()); };
     estado.draw();
   }
-  async function excluirAnalisePesosGlobais(item) {
+  async function excluirAnalisesPesosGlobais(itens) {
     var ambienteId = analysisWorkspace.ambiente.id;
-    if (analysisSaving || analysisMode !== "edit") return;
+    if (analysisSaving || analysisMode !== "edit" || !itens.length) return;
     analysisSaving = true;
     syncAnalysisMode();
     try {
       if (!(await ProcessFeedback.confirmar({title: "Excluir pesos globais",
-        message: "Deseja excluir definitivamente a an\u00e1lise de pesos globais \u201c" + item.nome + "\u201d (" + item.codigo + ") e seus par\u00e2metros de c\u00e1lculo?",
+        message: "Deseja excluir definitivamente " + itens.length + " an\u00e1lise(s) e seus par\u00e2metros de c\u00e1lculo? " +
+          itens.map(function (item) { return "\u201c" + item.nome + "\u201d (" + item.codigo + ")"; }).join("; "),
         warning: "As respostas dos colaboradores s\u00e3o preservadas. Somente o c\u00e1lculo \u00e9 exclu\u00eddo, e esta a\u00e7\u00e3o n\u00e3o pode ser desfeita.",
         danger: true, confirmLabel: "Excluir"}))) return;
       var url = "/api/ahp/comparacao-colaborativa/ambientes/" + encodeURIComponent(ambienteId);
       await executarOperacao("Excluir pesos globais", function () {
-        return api(url + "/analises", {method: "DELETE", body: JSON.stringify({ids: [item.id]})});
+        return api(url + "/analises", {method: "DELETE", body: JSON.stringify({ids: itens.map(function (item) { return item.id; })})});
       }, async function () {
         var atualizado = await api(url + "/espaco-analitico");
         if (analysisWorkspace.ambiente.id === ambienteId) renderAnalysisWorkspace(atualizado, analysisScope);
@@ -2084,6 +2088,7 @@
     tabela.dataset.produtoExportacao = "analises dos pesos globais";
     addTableLabel(tabela, tituloTabela);
     SLTAnalysisTable(tabela, data.ambiente);
+    adicionarControlesPesosGlobais(tabela, itens);
     agruparColunasPares(tabela, ocultosAnalisesGlobais, [
       { id: "calculo", titulo: "Parâmetros do cálculo", simbolo: "P", cor: "#2e7d6b" },
       { id: "consistencia", titulo: "Respostas e consistência", simbolo: "C", cor: "#8a5a00" }]);

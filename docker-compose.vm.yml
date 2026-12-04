@@ -66,8 +66,10 @@ services:
       start_period: 40s
       retries: 5
     logging:
-      # Nao manter logs de aplicacao no disco local do host.
-      driver: "none"
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
 networks:
   sigma-backend:

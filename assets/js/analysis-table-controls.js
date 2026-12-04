@@ -36,7 +36,8 @@
       if (hasLabel) surface.before(label);
       const controls = document.createElement('div'); controls.className = 'admin-actions standard-table-actions';
       controls.setAttribute('role','group'); controls.setAttribute('aria-label','Controles da tabela');
-      controls.innerHTML = '<button type="button" class="admin-icon-btn save" title="Exportar selecionados" aria-label="Exportar selecionados"><i class="fas fa-file-csv" aria-hidden="true"></i></button><button type="button" class="admin-icon-btn cancel" title="Limpar seleção" aria-label="Limpar seleção"><i class="fas fa-xmark" aria-hidden="true"></i></button>';
+      controls.innerHTML = '<button type="button" class="admin-icon-btn save" title="Exportar selecionados" aria-label="Exportar selecionados"><i class="fas fa-file-csv" aria-hidden="true"></i></button><button type="button" class="admin-icon-btn cancel" title="Limpar seleção" aria-label="Limpar seleção"><i class="fas fa-broom" aria-hidden="true"></i></button>';
+      const exportButton = controls.children[0], clearButton = controls.children[1];
       host.append(controls);
       const nav = document.createElement('nav'), summary = document.createElement('p');
       nav.id = prefix + '-pagination'; nav.className = 'admin-pagination'; nav.setAttribute('aria-label', 'Paginar registros');
@@ -61,7 +62,7 @@
         state.draw();
       };
       selectAll.onchange=()=>changeSelection(state.filtered,selectAll.checked);
-      controls.children[1].onclick=()=>changeSelection(state.rows,false);
+      clearButton.onclick=()=>changeSelection(state.rows,false);
       state.exportCsv=(rows)=>{
         const quote=value=>'"'+String(value).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"';
         const indices=headers.map((h,i)=>i).filter(i=>!headers[i].querySelector('input'));
@@ -72,7 +73,7 @@
         const nome = SicardNomeArquivo.gerar(table.dataset.registroExportacao, nomeTabela || 'registros selecionados', 'csv', document.title);
         StatusFeedback.arquivo({blob: new Blob(['\uFEFF',csv], {type:'text/csv;charset=utf-8'}), nome});
       };
-      controls.children[0].onclick=()=>state.exportCsv(selected());
+      exportButton.onclick=()=>state.exportCsv(selected());
       state.draw = () => {
         const rows = state.sort(state.rows.filter(row => SLTTable.matches(prefix,state.text(row,Number(column.value)) === (value.value === '__empty__' ? '' : value.value),column.value !== '' && Boolean(value.value))));
         state.filtered=rows;
@@ -82,7 +83,7 @@
         const selectable=rows.map(row=>row.querySelector('td:first-child input[type="checkbox"]')).filter(box=>box&&!box.disabled), checked=selectable.filter(box=>box.checked).length;
         selectAll.disabled=!selectable.length;selectAll.checked=checked>0&&checked===selectable.length;selectAll.indeterminate=checked>0&&checked<selectable.length;
         controls.querySelectorAll('button').forEach(button=>button.disabled=!selected().length);
-        controls.children[1].disabled=!selected().some(row=>!row.querySelector('td:first-child input[type="checkbox"]').disabled);
+        clearButton.disabled=!selected().some(row=>!row.querySelector('td:first-child input[type="checkbox"]').disabled);
         state.rows.forEach(row=>row.classList.toggle('is-selected',Boolean(row.querySelector('td:first-child input:checked'))));
         SLTTable.summary(summary.id,selected().length,result.rows.length,state.rows.length);
       };
