@@ -151,7 +151,7 @@ def _preparar_relatorio_raster_historico(fonte, monkeypatch):
     resultado = {'execucao_id': 'job', 'arquivo': 'saidas-geoespaciais/saida.gpkg',
                  'sha256': sha256(dados).hexdigest(), 'favorabilidade': audit, 'total_entradas': 1}
     monkeypatch.setattr(relatorio, '_selecionar', lambda *args, **kwargs: [resultado])
-    monkeypatch.setattr(relatorio.storage_remoto, 'baixar', lambda _: dados)
+    monkeypatch.setattr(relatorio.storage_remoto, 'baixar', lambda *args, **kwargs: dados)
     return fonte, resultado
 
 
@@ -171,6 +171,7 @@ def test_relatorio_mapa_e_planilhas_usam_recortes_historicos(fonte, monkeypatch)
     texto = '\n'.join(p.extract_text() for p in PdfReader(BytesIO(relatorio.pdf(modelo))).pages)
     assert 'Média ponderada pela área' in texto and '0,60' in texto
     assert 'Cobertura válida: 50,00%' in texto
+
     def nome(produto, ext):
         return nome_arquivo('Teste', produto, ext)
     documentos = dict(exportacao.documentos(
